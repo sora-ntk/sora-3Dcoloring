@@ -1,0 +1,3653 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D塗り絵メーカー｜居場所そら 10×10cm自由枠</title>
+<style>
+  :root {
+    --bg: #f4f8fc;
+    --surface: #ffffff;
+    --surface-soft: #f8fafc;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --primary: #0284c7;
+    --primary-dark: #0369a1;
+    --primary-soft: #e0f2fe;
+    --danger: #dc2626;
+    --danger-soft: #fee2e2;
+    --radius: 16px;
+    --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Inter", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    line-height: 1.45;
+  }
+
+  .hidden { display: none !important; }
+
+  /* ================= APP SHELL ================= */
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .app-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(2, 132, 199, 0.22);
+    z-index: 30;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .brand-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.2);
+    font-size: 1.05rem;
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    font-size: 0.95rem;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-sub {
+    font-size: 0.7rem;
+    opacity: 0.92;
+    white-space: nowrap;
+  }
+
+  .stat-pill {
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ================= WORKSPACE (FIXED PREVIEW + SCROLLABLE CONTROLS) ================= */
+  .workspace {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .preview-pane {
+    flex: 0 0 46dvh;
+    min-height: 260px;
+    max-height: 60dvh;
+    display: flex;
+    flex-direction: column;
+    background: #eef6fc;
+    border-bottom: 1.5px solid var(--border);
+    transition: flex-basis 0.22s ease, max-height 0.22s ease;
+    z-index: 20;
+  }
+
+  .preview-pane.expanded {
+    flex-basis: 66dvh;
+    max-height: 72dvh;
+  }
+
+  /* Independent Preview Toolbar (Never blocked by canvas or overlays) */
+  .preview-bar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    background: #ffffff;
+    border-bottom: 1px solid var(--border);
+    z-index: 25;
+  }
+
+  .seg-tabs {
+    display: inline-flex;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 11px;
+    padding: 3px;
+  }
+
+  .seg-tab {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 800;
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .seg-tab.active {
+    background: var(--primary);
+    color: #fff;
+    box-shadow: 0 1px 4px rgba(2, 132, 199, 0.35);
+  }
+
+  .bar-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pill-btn {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: var(--ink);
+    font-size: 0.76rem;
+    font-weight: 800;
+    padding: 6px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .pill-btn.primary-soft {
+    background: var(--primary-soft);
+    border-color: #7dd3fc;
+    color: var(--primary-dark);
+  }
+
+  /* Canvas Stage (Completely separated below preview-bar) */
+  .canvas-stage {
+    flex: 1 1 auto;
+    position: relative;
+    width: 100%;
+    min-height: 0;
+    overflow: hidden;
+    touch-action: none;
+    background: radial-gradient(circle at 50% 45%, #ffffff 0%, #eff6ff 72%, #e0f2fe 100%);
+  }
+
+  .canvas-stage.dragover {
+    outline: 3px dashed var(--primary);
+    outline-offset: -6px;
+    background: #e0f2fe;
+  }
+
+  .canvas-stage canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Empty State Photo Intake Inside Preview */
+  .empty-intake {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    z-index: 8;
+    overflow-y: auto;
+  }
+
+  .intake-box {
+    width: 100%;
+    max-width: 340px;
+    background: rgba(255, 255, 255, 0.96);
+    border: 1.5px dashed #7dd3fc;
+    border-radius: 16px;
+    padding: 14px;
+    text-align: center;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  }
+
+  .intake-title {
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 3px;
+  }
+
+  .intake-sub {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .intake-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  /* Bottom Overlay Bar on Canvas (Warnings + 3D View Presets) */
+  .overlay-bottom {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+    z-index: 7;
+  }
+
+  .warn-pill {
+    display: none;
+    max-width: 96%;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.12);
+    pointer-events: auto;
+  }
+
+  .warn-pill.show { display: inline-flex; align-items: center; gap: 6px; }
+  .warn-pill.warn { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+  .warn-pill.err { background: #fee2e2; color: #991b1b; border: 1px solid #ef4444; }
+
+  .view3d-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 4px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+    pointer-events: auto;
+  }
+
+  .v3-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.74rem;
+    font-weight: 800;
+    padding: 5px 9px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .v3-btn.active {
+    background: var(--primary);
+    color: #fff;
+  }
+
+  .calc-badge {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(15, 23, 42, 0.84);
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    z-index: 12;
+    display: none;
+    pointer-events: none;
+  }
+
+  .calc-badge.show { display: block; }
+
+  /* Scrollable Controls Pane */
+  .controls-pane {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 12px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Desktop / Wide Tablet Split */
+  @media (min-width: 900px) {
+    .workspace { flex-direction: row; }
+    .preview-pane,
+    .preview-pane.expanded {
+      flex: 1 1 auto;
+      height: 100%;
+      max-height: none;
+      border-bottom: none;
+      border-right: 1.5px solid var(--border);
+    }
+    .controls-pane {
+      flex: 0 0 430px;
+      height: 100%;
+      padding: 16px 16px 32px;
+    }
+    #btnExpandPreview { display: none; }
+  }
+
+  /* ================= CARDS & CONTROLS ================= */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    box-shadow: var(--shadow);
+  }
+
+  .step-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 11px;
+  }
+
+  .step-title {
+    margin: 0;
+    font-size: 0.94rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 900;
+  }
+
+  .tag-pill {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--primary-dark);
+    background: var(--primary-soft);
+    padding: 3px 9px;
+    border-radius: 999px;
+    max-width: 150px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Buttons */
+  .btn-stack { display: flex; flex-direction: column; gap: 8px; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn-row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    font-size: 0.88rem;
+    font-weight: 800;
+    cursor: pointer;
+    border: none;
+    transition: transform 0.08s ease, opacity 0.15s ease;
+  }
+
+  .btn:active { transform: scale(0.985); }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(2, 132, 199, 0.25);
+  }
+
+  .btn-secondary {
+    background: var(--primary-soft);
+    color: var(--primary-dark);
+    border: 1.5px solid #bae6fd;
+  }
+
+  .btn-outline {
+    background: #fff;
+    color: var(--ink);
+    border: 1.5px solid #cbd5e1;
+  }
+
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+    transform: none !important;
+  }
+
+  .btn-sm {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    border-radius: 10px;
+  }
+
+  .mini-btn {
+    border: 1.5px solid #cbd5e1;
+    background: #fff;
+    color: var(--ink);
+    font-size: 0.78rem;
+    font-weight: 800;
+    padding: 7px 6px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .mini-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+
+  .reset-pill {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 800;
+    padding: 5px 10px;
+    border-radius: 9px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* Sliders */
+  .slider-card {
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 9px;
+  }
+
+  .slider-card.highlight {
+    background: #f0f9ff;
+    border-color: #bae6fd;
+  }
+
+  .control-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 5px;
+  }
+
+  .control-val {
+    font-size: 0.82rem;
+    font-weight: 900;
+    color: var(--primary-dark);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--primary);
+    cursor: pointer;
+    height: 24px;
+    margin: 0;
+  }
+
+  .inline-reset {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .range-ticks {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.69rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .check-row input {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--primary);
+  }
+
+  /* Read-only Spec Bar */
+  .spec-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    font-size: 0.77rem;
+    font-weight: 800;
+    color: var(--muted);
+    margin-top: 9px;
+  }
+
+  .spec-bar strong {
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Advanced Details */
+  details.adv {
+    margin-top: 10px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-soft);
+    overflow: hidden;
+  }
+
+  details.adv summary {
+    padding: 10px 12px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+  }
+
+  details.adv summary::-webkit-details-marker { display: none; }
+
+  .adv-body {
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Part Cards */
+  .part-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .part-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 10px 6px;
+    border-radius: 12px;
+    border: 1.5px solid #cbd5e1;
+    background: #fff;
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .part-card.active {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.16);
+  }
+
+  .part-card .icon { font-size: 1.35rem; }
+  .part-card .name { font-size: 0.76rem; font-weight: 800; color: var(--ink); }
+  .part-card .sub { font-size: 0.66rem; color: var(--muted); font-weight: 700; }
+
+  .part-panel {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+  }
+
+  .part-panel-title {
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: var(--primary-dark);
+    margin-bottom: 8px;
+  }
+
+  /* Student Info & Export */
+  .grade-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .grade-btn {
+    border: 1.5px solid #cbd5e1;
+    background: #fff;
+    color: var(--ink);
+    font-size: 0.82rem;
+    font-weight: 800;
+    padding: 9px 4px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .grade-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+
+  .text-input {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 11px;
+    border: 1.5px solid #cbd5e1;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--ink);
+    background: #fff;
+    outline: none;
+  }
+
+  .text-input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+  }
+
+  .filename-box {
+    margin-top: 10px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px dashed #94a3b8;
+    font-size: 0.76rem;
+    color: var(--muted);
+    word-break: break-all;
+  }
+
+  .filename-box code {
+    color: var(--ink);
+    font-weight: 800;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  .history-wrap {
+    display: none;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  .history-wrap.show { display: block; }
+  .history-title { font-size: 0.74rem; font-weight: 800; color: var(--muted); margin-bottom: 6px; }
+  .history-list { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip {
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 3px 9px;
+    color: var(--ink);
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translate(-50%, 16px);
+    background: rgba(15, 23, 42, 0.92);
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 0.84rem;
+    font-weight: 800;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 80;
+    max-width: 92vw;
+    text-align: center;
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  /* ================= RETAKE ACTION SHEET MODAL ================= */
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    z-index: 60;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 12px;
+  }
+
+  .sheet-backdrop.open { display: flex; }
+
+  @media (min-width: 600px) {
+    .sheet-backdrop { align-items: center; }
+  }
+
+  .sheet-card {
+    width: 100%;
+    max-width: 380px;
+    background: #fff;
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+  }
+
+  .sheet-title {
+    font-size: 0.94rem;
+    font-weight: 800;
+    margin: 0 0 12px;
+    text-align: center;
+  }
+
+  /* ================= LIVE CAMERA MODAL ================= */
+  .cam-modal {
+    position: fixed;
+    inset: 0;
+    background: #020617;
+    z-index: 70;
+    display: none;
+    flex-direction: column;
+  }
+
+  .cam-modal.open { display: flex; }
+
+  .cam-top {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    color: #fff;
+    background: rgba(2, 6, 23, 0.85);
+  }
+
+  .cam-stage {
+    flex: 1 1 auto;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+  }
+
+  .cam-stage video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .cam-guide {
+    position: absolute;
+    width: min(78vw, 64vh);
+    height: min(78vw, 64vh);
+    border: 2px dashed rgba(56, 189, 248, 0.95);
+    border-radius: 8px;
+    box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.52);
+    pointer-events: none;
+  }
+
+  /* Four L-shaped corner markers matching the 10x10cm sheet */
+  .cam-corner {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    border-color: #ffffff;
+    border-style: solid;
+  }
+  .cam-corner.tl { top: -8px; left: -8px; border-width: 3px 0 0 3px; }
+  .cam-corner.tr { top: -8px; right: -8px; border-width: 3px 3px 0 0; }
+  .cam-corner.bl { bottom: -8px; left: -8px; border-width: 0 0 3px 3px; }
+  .cam-corner.br { bottom: -8px; right: -8px; border-width: 0 3px 3px 0; }
+
+  .cam-guide-label {
+    position: absolute;
+    top: -32px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(2, 132, 199, 0.94);
+    color: #fff;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .cam-preview-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    height: 100%;
+    padding: 16px;
+  }
+
+  .cam-preview-canvas {
+    width: min(86vw, 62vh);
+    height: min(86vw, 62vh);
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 12px;
+    border: 2px solid rgba(56, 189, 248, 0.9);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+    background: #111827;
+  }
+
+  .cam-confirm-note {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.9);
+    text-align: center;
+    background: rgba(15, 23, 42, 0.72);
+    padding: 5px 12px;
+    border-radius: 999px;
+  }
+
+  .cam-bottom {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 14px 24px;
+    background: rgba(2, 6, 23, 0.92);
+  }
+
+  .cam-live-controls {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+  }
+
+  .cam-confirm-controls {
+    width: 100%;
+    max-width: 420px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .shutter-btn {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    border: 4px solid #fff;
+    background: #38bdf8;
+    cursor: pointer;
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.35);
+  }
+
+  .cam-ctrl-btn {
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    font-size: 0.82rem;
+    font-weight: 800;
+    padding: 9px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<!-- Hidden File Input (Shared by Intake & Retake Sheet) -->
+<input type="file" id="fileInput" accept="image/*" hidden>
+
+<div class="app-shell">
+  <!-- HEADER -->
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-badge">🎨</div>
+      <div style="min-width:0;">
+        <div class="brand-title">3D塗り絵メーカー</div>
+        <div class="brand-sub">居場所そら｜10×10cm自由枠</div>
+      </div>
+    </div>
+    <span class="stat-pill" id="statWeight">待機中</span>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="workspace">
+    <!-- FIXED PREVIEW PANE -->
+    <section class="preview-pane" id="previewPane">
+      <!-- Independent Preview Header Bar (Zero overlap with canvas) -->
+      <div class="preview-bar">
+        <div class="seg-tabs" role="tablist">
+          <button type="button" class="seg-tab active" id="tab2d" role="tab" aria-selected="true">2Dプレビュー</button>
+          <button type="button" class="seg-tab" id="tab3d" role="tab" aria-selected="false">3D立体</button>
+        </div>
+        <div class="bar-tools">
+          <button type="button" class="pill-btn primary-soft hidden" id="btnRetake">📷 写真を撮りなおす</button>
+          <button type="button" class="pill-btn" id="btnExpandPreview">↕ 広げる</button>
+        </div>
+      </div>
+
+      <!-- Canvas Stage -->
+      <div class="canvas-stage" id="canvasStage">
+        <canvas id="canvas2d"></canvas>
+        <canvas id="canvas3d" class="hidden"></canvas>
+        <canvas id="canvas3dFallback" class="hidden"></canvas>
+
+        <!-- Photo Intake Area (Shown on startup before image load) -->
+        <div class="empty-intake" id="emptyIntake">
+          <div class="intake-box">
+            <div class="intake-title">📷 写真を取り込んでスタート</div>
+            <div class="intake-sub">10×10cm自由枠の用紙を撮影・選択（ドラッグ＆ドロップ可）</div>
+            <div class="intake-btns">
+              <button type="button" class="btn btn-primary btn-sm" id="btnIntakeCam">📷 アプリ内カメラで撮る</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnIntakeFile">🖼️ 写真を選ぶ</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="calc-badge" id="calcBadge">計算中…</div>
+
+        <!-- Bottom Overlay: Warnings & 3D View Controls -->
+        <div class="overlay-bottom">
+          <div class="warn-pill" id="warnPill"></div>
+          <div class="view3d-bar hidden" id="view3dBar">
+            <button type="button" class="v3-btn active" data-view="iso">斜め3D</button>
+            <button type="button" class="v3-btn" data-view="top">真上から</button>
+            <button type="button" class="v3-btn" data-view="bottom">裏面フラット</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCROLLABLE CONTROLS PANE -->
+    <div class="controls-pane" id="controlsPane">
+      <!-- STEP 1: Line Adjustment -->
+      <section class="card">
+        <div class="step-head">
+          <h2 class="step-title"><span class="step-num">1</span>線の調整</h2>
+          <span class="tag-pill" id="sourceTag">未選択</span>
+        </div>
+
+        <!-- Line Read Sensitivity: Default 100 (0-120) -->
+        <div class="slider-card highlight">
+          <div class="control-label">
+            <span>線の読み込み具合</span>
+            <span class="control-val" id="valThreshold">100</span>
+          </div>
+          <input type="range" id="rngThreshold" min="0" max="120" step="1" value="100">
+          <div class="range-ticks"><span>0＝線を濃く拾う</span><span>120＝薄い文字・影を強く消す</span></div>
+        </div>
+
+        <!-- Line Thickness: Default +0.2 mm (-0.4 to +1.0) -->
+        <div class="slider-card">
+          <div class="control-label">
+            <span>線の太さ補正</span>
+            <span class="control-val" id="valThicken">+0.2 mm</span>
+          </div>
+          <input type="range" id="rngThicken" min="-0.4" max="1.0" step="0.1" value="0.2">
+          <div class="range-ticks"><span>-0.4mm（細く）</span><span>+1.0mm（太く）</span></div>
+        </div>
+
+        <!-- Noise Removal: Default 30 (0-100) -->
+        <div class="slider-card" style="margin-bottom:0;">
+          <div class="control-label">
+            <span>ノイズ除去強度</span>
+            <span class="control-val" id="valNoise">30</span>
+          </div>
+          <input type="range" id="rngNoise" min="0" max="100" step="1" value="30">
+          <div class="range-ticks"><span>0（そのまま）</span><span>100（小さなゴミを強く除去）</span></div>
+        </div>
+
+        <!-- Read-only Fixed Spec Summary Bar -->
+        <div class="spec-bar" id="specBar">
+          📐 造形設定：ベース厚 <strong id="specBaseH">1.6 mm</strong> ／ 凸ライン <strong id="specLineH">0.8 mm</strong> ／ プレート余白 <strong id="specMargin">0.5 mm</strong>
+        </div>
+
+        <!-- Collapsible Advanced Settings -->
+        <details class="adv">
+          <summary>⚙️ 詳細設定（通常は変更不要）</summary>
+          <div class="adv-body">
+            <div>
+              <div class="control-label">
+                <span>線の滑らかさ</span>
+                <span class="control-val" id="valSmooth">55</span>
+              </div>
+              <input type="range" id="rngSmooth" min="0" max="100" step="1" value="55">
+            </div>
+
+            <div>
+              <div class="control-label">
+                <span>プレート余白</span>
+                <span class="control-val" id="valMargin">0.5 mm</span>
+              </div>
+              <input type="range" id="rngMargin" min="0.0" max="4.0" step="0.1" value="0.5">
+            </div>
+
+            <div>
+              <div class="control-label">
+                <span>線の途切れ自動閉じ（中抜き防止）</span>
+                <span class="control-val" id="valGapClose">2.0 mm</span>
+              </div>
+              <input type="range" id="rngGapClose" min="0.0" max="5.0" step="0.2" value="2.0">
+            </div>
+
+            <div>
+              <div class="control-label">
+                <span>プレート全体倍率（10cm枠実寸＝100%）</span>
+                <span class="control-val" id="valScale">100%</span>
+              </div>
+              <input type="range" id="rngScale" min="60" max="120" step="5" value="100">
+            </div>
+
+            <div>
+              <div class="control-label"><span>内部解像度</span></div>
+              <div class="btn-row-3">
+                <button type="button" class="mini-btn active" data-res="384">384（標準）</button>
+                <button type="button" class="mini-btn" data-res="448">448</button>
+                <button type="button" class="mini-btn" data-res="512">512</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="control-label">
+                <span>ベース厚（裏面 Z=0 フラット）</span>
+                <span class="control-val" id="valBaseH">1.6 mm</span>
+              </div>
+              <input type="range" id="rngBaseH" min="1.0" max="3.2" step="0.2" value="1.6">
+            </div>
+
+            <div>
+              <div class="control-label">
+                <span>凸ライン高さ</span>
+                <span class="control-val" id="valLineH">0.8 mm</span>
+              </div>
+              <input type="range" id="rngLineH" min="0.4" max="2.0" step="0.2" value="0.8">
+            </div>
+
+            <div>
+              <div class="control-label">
+                <span>スティック長さ</span>
+                <span class="control-val" id="valStickLen">65 mm</span>
+              </div>
+              <input type="range" id="rngStickLen" min="40" max="90" step="5" value="65">
+            </div>
+
+            <label class="check-row">
+              <input type="checkbox" id="chkInvert">
+              <span>白黒反転（暗い紙に白い線の場合）</span>
+            </label>
+
+            <button type="button" class="btn btn-outline btn-sm" id="btnReset">詳細設定を初期値に戻す</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- STEP 2: Option Parts -->
+      <section class="card">
+        <div class="step-head">
+          <h2 class="step-title"><span class="step-num">2</span>パーツ選択と位置調整</h2>
+        </div>
+
+        <div class="part-grid" role="radiogroup" aria-label="オプションパーツ">
+          <button type="button" class="part-card active" data-part="ring">
+            <span class="icon">🎄</span>
+            <span class="name">ツリー用リング</span>
+            <span class="sub">一体マージ穴</span>
+          </button>
+          <button type="button" class="part-card" data-part="stick">
+            <span class="icon">🌷</span>
+            <span class="name">花壇用スティック</span>
+            <span class="sub">65mm・✨リブ</span>
+          </button>
+          <button type="button" class="part-card" data-part="none">
+            <span class="icon">⬜</span>
+            <span class="name">パーツなし</span>
+            <span class="sub">コースター等</span>
+          </button>
+        </div>
+
+        <!-- Ring Sliders -->
+        <div class="part-panel" id="ringPanel">
+          <div class="part-panel-title">🎄 ツリー用リング位置・重ね量（一体マージ）</div>
+          <div style="margin-bottom:8px;">
+            <div class="control-label">
+              <span>左右位置</span>
+              <span class="control-val" id="valRingX">0 mm</span>
+            </div>
+            <div class="inline-reset">
+              <input type="range" id="rngRingX" min="-35" max="35" step="1" value="0">
+              <button type="button" class="reset-pill" id="btnRingXReset">中央</button>
+            </div>
+          </div>
+          <div>
+            <div class="control-label">
+              <span>上下重ね量（埋め込み）</span>
+              <span class="control-val" id="valRingEmbed">2.5 mm</span>
+            </div>
+            <input type="range" id="rngRingEmbed" min="0.5" max="7.0" step="0.5" value="2.5">
+          </div>
+        </div>
+
+        <!-- Stick Sliders -->
+        <div class="part-panel hidden" id="stickPanel">
+          <div class="part-panel-title">🌷 花壇用スティック位置・差し込み深さ</div>
+          <div style="margin-bottom:8px;">
+            <div class="control-label">
+              <span>左右位置</span>
+              <span class="control-val" id="valStickX">0 mm</span>
+            </div>
+            <div class="inline-reset">
+              <input type="range" id="rngStickX" min="-35" max="35" step="1" value="0">
+              <button type="button" class="reset-pill" id="btnStickXReset">中央</button>
+            </div>
+          </div>
+          <div>
+            <div class="control-label">
+              <span>差し込み深さ（接続食い込み）</span>
+              <span class="control-val" id="valStickEmbed">2.5 mm</span>
+            </div>
+            <input type="range" id="rngStickEmbed" min="0.5" max="8.0" step="0.5" value="2.5">
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 3: Student Info & STL Export -->
+      <section class="card">
+        <div class="step-head">
+          <h2 class="step-title"><span class="step-num">3</span>生徒情報とSTL保存</h2>
+        </div>
+
+        <div class="grade-grid" role="group" aria-label="学年選択">
+          <button type="button" class="grade-btn" data-grade="中1">中1</button>
+          <button type="button" class="grade-btn" data-grade="中2">中2</button>
+          <button type="button" class="grade-btn" data-grade="中3">中3</button>
+          <button type="button" class="grade-btn" data-grade="その他">その他</button>
+        </div>
+
+        <input type="text" id="inpName" class="text-input" placeholder="お名前・ニックネーム（例：たろう）" maxlength="24">
+
+        <div class="filename-box">
+          STLファイル名: <code id="filenamePreview">-</code>
+        </div>
+
+        <div class="btn-stack" style="margin-top:11px;">
+          <button type="button" class="btn btn-primary" id="btnDownload" disabled>💾 STLファイルを保存</button>
+        </div>
+
+        <div class="history-wrap" id="historyWrap">
+          <div class="history-title">最近の書き出し履歴</div>
+          <div class="history-list" id="historyList"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- RETAKE ACTION SHEET MODAL -->
+<div class="sheet-backdrop" id="retakeSheet" aria-hidden="true">
+  <div class="sheet-card">
+    <h3 class="sheet-title">📷 写真を撮りなおす・変更する</h3>
+    <div class="btn-stack">
+      <button type="button" class="btn btn-primary" id="btnSheetCam">📷 アプリ内カメラで撮る</button>
+      <button type="button" class="btn btn-outline" id="btnSheetFile">🖼️ 写真を選ぶ</button>
+      <button type="button" class="btn btn-outline btn-sm" id="btnSheetClose" style="margin-top:4px;">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<!-- IN-APP LIVE CAMERA MODAL -->
+<div class="cam-modal" id="camModal" aria-hidden="true">
+  <div class="cam-top">
+    <strong id="camTopTitle" style="font-size:0.9rem;">📷 10×10cm自由枠を合わせて撮影</strong>
+    <button type="button" class="cam-ctrl-btn" id="btnCloseCam">✕ 閉じる</button>
+  </div>
+  <div class="cam-stage">
+    <video id="camVideo" playsinline autoplay muted></video>
+    <div class="cam-guide" id="camGuide">
+      <div class="cam-corner tl"></div>
+      <div class="cam-corner tr"></div>
+      <div class="cam-corner bl"></div>
+      <div class="cam-corner br"></div>
+      <div class="cam-guide-label">点線枠（10×10cm）をここに合わせる</div>
+    </div>
+    <div class="cam-preview-wrap hidden" id="camPreviewWrap">
+      <canvas id="camPreviewCanvas" class="cam-preview-canvas" width="768" height="768"></canvas>
+      <div class="cam-confirm-note">ピント・影・枠のはみ出しが問題なければOKを押してください</div>
+    </div>
+  </div>
+  <div class="cam-bottom">
+    <div class="cam-live-controls" id="camLiveControls">
+      <button type="button" class="cam-ctrl-btn" id="btnFlipCam">🔄 切替</button>
+      <button type="button" class="shutter-btn" id="btnShutter" aria-label="撮影"></button>
+      <div style="width:74px;"></div>
+    </div>
+    <div class="cam-confirm-controls hidden" id="camConfirmControls">
+      <button type="button" class="btn btn-outline" id="btnCamRetake" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.4);">🔄 撮り直す</button>
+      <button type="button" class="btn btn-primary" id="btnCamUse">✅ この写真でOK</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+
+  // =========================================================================
+  // Constants & Defaults
+  // =========================================================================
+  const BASE_FRAME_MM = 100.0;
+  const STICK_WIDTH = 16.0;
+  const STICK_TIP_LENGTH = 18.0;
+  const STICK_TIP_HALF_W = 1.5;
+  const RIB_HEIGHT = 2.0;
+  const RIB_MAX_HALF_W = 4.5; // Total max width 9.0mm inside 16mm stick
+  const RIB_TOP_GAP = 1.5;
+
+  const RING_OUTER_R = 7.0;
+  const RING_INNER_R = 3.8;
+
+  const HISTORY_KEY = 'sora_coloring_stl_history_v6';
+
+  const DEFAULTS = {
+    threshold: 100,   // Default 100 (0-120)
+    thicken: 0.2,     // Default +0.2 mm (-0.4 to +1.0)
+    noise: 30,        // Default 30 (0-100)
+    smooth: 55,       // Default 55 (0-100, in advanced)
+    margin: 0.5,      // Default 0.5 mm (0.0-4.0, in advanced)
+    gapClose: 2.0,    // Default 2.0 mm (0.0-5.0, in advanced)
+    scalePct: 100,    // Default 100% (60-120%, in advanced)
+    res: 384,         // Default 384 (384 / 448 / 512)
+    baseH: 1.6,       // mm
+    lineH: 0.8,       // mm
+    stickLen: 65,     // mm (40-90)
+    invert: false,
+    part: 'ring',     // 'ring' | 'stick' | 'none'
+    ringX: 0,
+    ringEmbed: 2.5,
+    stickX: 0,
+    stickEmbed: 2.5
+  };
+
+  const state = {
+    ...DEFAULTS,
+    grade: '',
+    activeTab: '2d',
+    sourceCanvas: null,
+    cachedBin: null,
+    cachedN: 384,
+    lineCacheKey: '',
+    baseLineLoops: [],
+    baseLoops: [],
+    ribInfo: null,
+    partWarn: null,
+    mesh: null,
+    history: [],
+    camYaw: 0.55,
+    camPitch: 0.72,
+    camDist: 175
+  };
+
+  // =========================================================================
+  // Toast, Filename & UI Helpers
+  // =========================================================================
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  function getTodayYYYYMMDD() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}${m}${day}`;
+  }
+
+  function sanitizeName(str) {
+    return (str || '').trim().replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 24);
+  }
+
+  function buildFilename() {
+    const dateStr = getTodayYYYYMMDD();
+    const partLabel = state.part === 'stick' ? 'スティック' : (state.part === 'ring' ? 'リング' : 'プレート');
+    const name = sanitizeName($('inpName').value);
+    const parts = [dateStr];
+    if (state.grade) parts.push(state.grade);
+    if (name) parts.push(name);
+    if (!state.grade && !name) parts.push('coloring');
+    parts.push(partLabel);
+    return parts.join('_') + '.stl';
+  }
+
+  function updateFilenamePreview() {
+    $('filenamePreview').textContent = buildFilename();
+  }
+
+  function updateSpecBar() {
+    $('specBaseH').textContent = `${state.baseH.toFixed(1)} mm`;
+    $('specLineH').textContent = `${state.lineH.toFixed(1)} mm`;
+    $('specMargin').textContent = `${state.margin.toFixed(1)} mm`;
+  }
+
+  function updateExportButtons() {
+    const ready = !!(state.mesh && state.mesh.triCount > 0);
+    $('btnDownload').disabled = !ready;
+  }
+
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem(HISTORY_KEY);
+      if (raw) state.history = JSON.parse(raw) || [];
+    } catch (_) { state.history = []; }
+    renderHistory();
+  }
+
+  function pushHistory(filename) {
+    state.history = [filename, ...state.history.filter(f => f !== filename)].slice(0, 8);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(state.history)); } catch (_) {}
+    renderHistory();
+  }
+
+  function renderHistory() {
+    const list = $('historyList');
+    list.innerHTML = '';
+    if (!state.history.length) {
+      $('historyWrap').classList.remove('show');
+      return;
+    }
+    for (const f of state.history) {
+      const span = document.createElement('span');
+      span.className = 'chip';
+      span.textContent = f;
+      list.appendChild(span);
+    }
+    $('historyWrap').classList.add('show');
+  }
+
+  function syncPartPanels() {
+    document.querySelectorAll('.part-card').forEach(b => {
+      b.classList.toggle('active', b.dataset.part === state.part);
+    });
+    $('ringPanel').classList.toggle('hidden', state.part !== 'ring');
+    $('stickPanel').classList.toggle('hidden', state.part !== 'stick');
+  }
+
+  function updateWarnPill() {
+    const pill = $('warnPill');
+    if (!state.partWarn || !state.sourceCanvas) {
+      pill.className = 'warn-pill';
+      pill.textContent = '';
+      return;
+    }
+    pill.className = `warn-pill show ${state.partWarn.type}`;
+    pill.textContent = state.partWarn.text;
+  }
+
+  function updateStats() {
+    if (!state.mesh || !state.mesh.triCount) {
+      $('statWeight').textContent = '待機中';
+      return;
+    }
+    const g = state.mesh.grams;
+    const yen = Math.max(1, Math.round(g * 2));
+    $('statWeight').textContent = `約${g.toFixed(1)}g / 約${yen}円`;
+  }
+
+  // Extract grade & name automatically from uploaded image filename if present
+  function autoFillStudentFromFilename(fname) {
+    if (!fname) return;
+    const stem = fname.replace(/\.[^.]+$/, '');
+    const gMatch = stem.match(/(中1|中2|中3|その他)/);
+    if (gMatch) {
+      state.grade = gMatch[1];
+      document.querySelectorAll('.grade-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.grade === state.grade);
+      });
+    }
+    const parts = stem.split(/[_\-\s]+/).filter(Boolean);
+    for (const p of parts) {
+      if (/^(中1|中2|中3|その他|IMG|DSC|PXL|photo|image|\d+)$/i.test(p)) continue;
+      if (!$('inpName').value.trim()) {
+        $('inpName').value = sanitizeName(p);
+      }
+      break;
+    }
+    updateFilenamePreview();
+  }
+
+  // =========================================================================
+  // Image Processing: Adaptive Threshold, Despeckle, Hole Fill, Exact 2D EDT
+  // =========================================================================
+  function gaussianBlur(src, w, h, sigma, out) {
+    const dst = out || new Float32Array(w * h);
+    if (sigma < 0.25) {
+      if (dst !== src) dst.set(src);
+      return dst;
+    }
+    const radius = Math.max(1, Math.ceil(sigma * 2.5));
+    const kSize = radius * 2 + 1;
+    const kernel = new Float32Array(kSize);
+    let kSum = 0;
+    const s2 = 2 * sigma * sigma;
+    for (let i = -radius; i <= radius; i++) {
+      const v = Math.exp(-(i * i) / s2);
+      kernel[i + radius] = v;
+      kSum += v;
+    }
+    for (let i = 0; i < kSize; i++) kernel[i] /= kSum;
+
+    const tmp = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        let acc = 0;
+        for (let k = -radius; k <= radius; k++) {
+          const sx = x + k < 0 ? 0 : (x + k >= w ? w - 1 : x + k);
+          acc += src[row + sx] * kernel[k + radius];
+        }
+        tmp[row + x] = acc;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        let acc = 0;
+        for (let k = -radius; k <= radius; k++) {
+          const sy = y + k < 0 ? 0 : (y + k >= h ? h - 1 : y + k);
+          acc += tmp[sy * w + x] * kernel[k + radius];
+        }
+        dst[row + x] = acc;
+      }
+    }
+    return dst;
+  }
+
+  function adaptiveBinarize(imgData, N, sensitivity, invert) {
+    const data = imgData.data;
+    const gray = new Float32Array(N * N);
+    for (let i = 0, p = 0; i < N * N; i++, p += 4) {
+      const r = data[p], g = data[p + 1], b = data[p + 2];
+      // Suppress light cyan/blue guide lines & text printed on the 10x10cm sheet
+      const blueBoost = Math.max(0, b - r) * 0.45 + Math.max(0, g - r) * 0.15;
+      let lum = 0.299 * r + 0.587 * g + 0.114 * b + blueBoost;
+      if (lum > 255) lum = 255;
+      gray[i] = invert ? (255 - lum) : lum;
+    }
+
+    const stride = N + 1;
+    const integ = new Float64Array(stride * stride);
+    for (let y = 0; y < N; y++) {
+      let rowSum = 0;
+      const gRow = y * N;
+      const iRow = (y + 1) * stride;
+      const pRow = y * stride;
+      for (let x = 0; x < N; x++) {
+        rowSum += gray[gRow + x];
+        integ[iRow + x + 1] = integ[pRow + x + 1] + rowSum;
+      }
+    }
+
+    const win = Math.max(11, Math.round(N * 0.085));
+    const C = 10 + (sensitivity / 100) * 32;
+    const bin = new Uint8Array(N * N);
+    for (let y = 0; y < N; y++) {
+      const y0 = Math.max(0, y - win);
+      const y1 = Math.min(N, y + win + 1);
+      const row = y * N;
+      for (let x = 0; x < N; x++) {
+        const x0 = Math.max(0, x - win);
+        const x1 = Math.min(N, x + win + 1);
+        const area = (x1 - x0) * (y1 - y0);
+        const sum = integ[y1 * stride + x1] - integ[y0 * stride + x1] - integ[y1 * stride + x0] + integ[y0 * stride + x0];
+        const mean = sum / area;
+        if (gray[row + x] < mean - C && gray[row + x] < 215) {
+          bin[row + x] = 1;
+        }
+      }
+    }
+    return bin;
+  }
+
+  function removeSmallComponents(bin, w, h, minArea, minRatio) {
+    const visited = new Uint8Array(w * h);
+    const out = new Uint8Array(w * h);
+    const q = new Int32Array(w * h);
+    const comps = [];
+    let maxSize = 0;
+
+    for (let i = 0; i < w * h; i++) {
+      if (!bin[i] || visited[i]) continue;
+      let head = 0, tail = 0;
+      q[tail++] = i;
+      visited[i] = 1;
+      while (head < tail) {
+        const cur = q[head++];
+        const cx = cur % w, cy = (cur - cx) / w;
+        if (cx > 0 && bin[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; q[tail++] = cur - 1; }
+        if (cx + 1 < w && bin[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; q[tail++] = cur + 1; }
+        if (cy > 0 && bin[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; q[tail++] = cur - w; }
+        if (cy + 1 < h && bin[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; q[tail++] = cur + w; }
+      }
+      if (tail > maxSize) maxSize = tail;
+      comps.push(q.slice(0, tail));
+    }
+
+    const thresh = Math.max(minArea, Math.floor(maxSize * (minRatio || 0)));
+    for (const c of comps) {
+      if (c.length >= thresh) {
+        for (let k = 0; k < c.length; k++) out[c[k]] = 1;
+      }
+    }
+    return out;
+  }
+
+  function fillInteriorHoles(bin, w, h) {
+    // 1px padded BFS from outer border to guarantee 100% solid interior fill
+    const pw = w + 2, ph = h + 2;
+    const pad = new Uint8Array(pw * ph);
+    for (let y = 0; y < h; y++) {
+      const sRow = y * w, dRow = (y + 1) * pw + 1;
+      for (let x = 0; x < w; x++) pad[dRow + x] = bin[sRow + x];
+    }
+
+    const ext = new Uint8Array(pw * ph);
+    const q = new Int32Array(pw * ph);
+    let head = 0, tail = 0;
+
+    ext[0] = 1;
+    q[tail++] = 0;
+
+    while (head < tail) {
+      const cur = q[head++];
+      const cx = cur % pw, cy = (cur - cx) / pw;
+      if (cx > 0 && !pad[cur - 1] && !ext[cur - 1]) { ext[cur - 1] = 1; q[tail++] = cur - 1; }
+      if (cx + 1 < pw && !pad[cur + 1] && !ext[cur + 1]) { ext[cur + 1] = 1; q[tail++] = cur + 1; }
+      if (cy > 0 && !pad[cur - pw] && !ext[cur - pw]) { ext[cur - pw] = 1; q[tail++] = cur - pw; }
+      if (cy + 1 < ph && !pad[cur + pw] && !ext[cur + pw]) { ext[cur + pw] = 1; q[tail++] = cur + pw; }
+    }
+
+    const filled = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const sRow = (y + 1) * pw + 1, dRow = y * w;
+      for (let x = 0; x < w; x++) filled[dRow + x] = ext[sRow + x] ? 0 : 1;
+    }
+    return filled;
+  }
+
+  function buildSolidSilhouetteMask(bin, w, h, gapClosePx) {
+    let work = bin;
+    if (gapClosePx > 0.25) {
+      const dOut = computeEDT(bin, w, h, 1);
+      const dilated = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) {
+        if (dOut[i] <= gapClosePx) dilated[i] = 1;
+      }
+      const filledDil = fillInteriorHoles(dilated, w, h);
+      const dIn = computeEDT(filledDil, w, h, 0);
+      work = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) {
+        if (bin[i] || dIn[i] > gapClosePx) work[i] = 1;
+      }
+    }
+    return fillInteriorHoles(work, w, h);
+  }
+
+  // Exact 1D & 2D Euclidean Distance Transform (Felzenszwalb & Huttenlocher)
+  function edt1d(f, n, d, v, z) {
+    let k = 0;
+    v[0] = 0;
+    z[0] = -1e20;
+    z[1] = 1e20;
+    for (let q = 1; q < n; q++) {
+      let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (s <= z[k]) {
+        k--;
+        s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      }
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = 1e20;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      const dx = q - v[k];
+      d[q] = dx * dx + f[v[k]];
+    }
+  }
+
+  function computeEDT(bin, w, h, targetVal) {
+    const INF = 1e12;
+    const grid = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      grid[i] = (bin[i] === targetVal) ? 0.0 : INF;
+    }
+
+    const maxDim = Math.max(w, h);
+    const f = new Float32Array(maxDim);
+    const d = new Float32Array(maxDim);
+    const v = new Int32Array(maxDim);
+    const z = new Float32Array(maxDim + 1);
+
+    // Transform columns
+    for (let x = 0; x < w; x++) {
+      for (let y = 0; y < h; y++) f[y] = grid[y * w + x];
+      edt1d(f, h, d, v, z);
+      for (let y = 0; y < h; y++) grid[y * w + x] = d[y];
+    }
+
+    // Transform rows and take sqrt
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) f[x] = grid[row + x];
+      edt1d(f, w, d, v, z);
+      for (let x = 0; x < w; x++) {
+        grid[row + x] = d[x] < INF * 0.5 ? Math.sqrt(d[x]) : maxDim * 2;
+      }
+    }
+    return grid;
+  }
+
+  function padOuterBorderOutside(field, w, h) {
+    // Force outer 2 cells strictly negative so marching squares always produces closed loops
+    for (let x = 0; x < w; x++) {
+      field[x] = -100.0;
+      field[w + x] = -100.0;
+      field[(h - 1) * w + x] = -100.0;
+      field[(h - 2) * w + x] = -100.0;
+    }
+    for (let y = 0; y < h; y++) {
+      const r = y * w;
+      field[r] = -100.0;
+      field[r + 1] = -100.0;
+      field[r + w - 1] = -100.0;
+      field[r + w - 2] = -100.0;
+    }
+  }
+
+  // =========================================================================
+  // Vectorization: Sub-pixel Marching Squares + RDP + Taubin + Chaikin
+  // =========================================================================
+  function marchingSquares(field, w, h, iso) {
+    // Directed edge segments with exact grid edge key for deterministic closed loop tracing
+    // Edge keys: horizontal edge (x, y) -> H: (y * w + x) * 2, vertical edge (x, y) -> V: (y * w + x) * 2 + 1
+    const adj = new Map();
+    const pos = new Map();
+
+    const addSeg = (k1, x1, y1, k2, x2, y2) => {
+      if (k1 === k2) return;
+      pos.set(k1, { x: x1, y: y1 });
+      pos.set(k2, { x: x2, y: y2 });
+      let list = adj.get(k1);
+      if (!list) { list = []; adj.set(k1, list); }
+      list.push(k2);
+    };
+
+    const interp = (va, vb) => {
+      const den = vb - va;
+      if (Math.abs(den) < 1e-9) return 0.5;
+      const t = (iso - va) / den;
+      return t < 0.001 ? 0.001 : (t > 0.999 ? 0.999 : t);
+    };
+
+    for (let y = 0; y < h - 1; y++) {
+      const r0 = y * w;
+      const r1 = r0 + w;
+      for (let x = 0; x < w - 1; x++) {
+        const v0 = field[r0 + x];     // TL
+        const v1 = field[r0 + x + 1]; // TR
+        const v2 = field[r1 + x + 1]; // BR
+        const v3 = field[r1 + x];     // BL
+
+        let mask = 0;
+        if (v0 >= iso) mask |= 1;
+        if (v1 >= iso) mask |= 2;
+        if (v2 >= iso) mask |= 4;
+        if (v3 >= iso) mask |= 8;
+        if (mask === 0 || mask === 15) continue;
+
+        const kTop = (r0 + x) * 2;
+        const kRight = (r0 + x + 1) * 2 + 1;
+        const kBot = (r1 + x) * 2;
+        const kLeft = (r1 + x) * 2 + 1;
+
+        const tx = x + interp(v0, v1), ty = y;
+        const rx = x + 1, ry = y + interp(v1, v2);
+        const bx = x + interp(v3, v2), by = y + 1;
+        const lx = x, ly = y + interp(v0, v3);
+
+        // Oriented so positive (inside) stays on the left of each directed segment
+        switch (mask) {
+          case 1:  addSeg(kTop, tx, ty, kLeft, lx, ly); break;
+          case 2:  addSeg(kRight, rx, ry, kTop, tx, ty); break;
+          case 3:  addSeg(kRight, rx, ry, kLeft, lx, ly); break;
+          case 4:  addSeg(kBot, bx, by, kRight, rx, ry); break;
+          case 5: {
+            const center = 0.25 * (v0 + v1 + v2 + v3);
+            if (center >= iso) {
+              addSeg(kTop, tx, ty, kRight, rx, ry);
+              addSeg(kBot, bx, by, kLeft, lx, ly);
+            } else {
+              addSeg(kTop, tx, ty, kLeft, lx, ly);
+              addSeg(kBot, bx, by, kRight, rx, ry);
+            }
+            break;
+          }
+          case 6:  addSeg(kBot, bx, by, kTop, tx, ty); break;
+          case 7:  addSeg(kBot, bx, by, kLeft, lx, ly); break;
+          case 8:  addSeg(kLeft, lx, ly, kBot, bx, by); break;
+          case 9:  addSeg(kTop, tx, ty, kBot, bx, by); break;
+          case 10: {
+            const center = 0.25 * (v0 + v1 + v2 + v3);
+            if (center >= iso) {
+              addSeg(kRight, rx, ry, kBot, bx, by);
+              addSeg(kLeft, lx, ly, kTop, tx, ty);
+            } else {
+              addSeg(kRight, rx, ry, kTop, tx, ty);
+              addSeg(kLeft, lx, ly, kBot, bx, by);
+            }
+            break;
+          }
+          case 11: addSeg(kRight, rx, ry, kBot, bx, by); break;
+          case 12: addSeg(kLeft, lx, ly, kRight, rx, ry); break;
+          case 13: addSeg(kTop, tx, ty, kRight, rx, ry); break;
+          case 14: addSeg(kLeft, lx, ly, kTop, tx, ty); break;
+        }
+      }
+    }
+
+    const loops = [];
+    for (const [startKey, outs] of adj.entries()) {
+      while (outs.length > 0) {
+        const nextFirst = outs.pop();
+        const loop = [pos.get(startKey)];
+        let cur = nextFirst;
+        let closed = false;
+        let guard = 0;
+        while (guard++ < w * h * 4) {
+          if (cur === startKey) {
+            closed = true;
+            break;
+          }
+          const p = pos.get(cur);
+          if (!p) break;
+          loop.push(p);
+          const nextList = adj.get(cur);
+          if (!nextList || nextList.length === 0) break;
+          cur = nextList.pop();
+        }
+        // Strictly accept only fully closed loops
+        if (closed && loop.length >= 3) {
+          loops.push(loop);
+        }
+      }
+    }
+    return loops;
+  }
+
+  function rdpSimplifyClosed(pts, eps) {
+    if (pts.length <= 6 || eps <= 1e-6) return pts;
+    const n = pts.length;
+    // Find two farthest points to split closed loop safely
+    let idxA = 0, idxB = Math.floor(n / 2), maxD = -1;
+    for (let i = 1; i < n; i++) {
+      const d = (pts[i].x - pts[0].x) ** 2 + (pts[i].y - pts[0].y) ** 2;
+      if (d > maxD) { maxD = d; idxA = i; }
+    }
+    maxD = -1;
+    for (let i = 0; i < n; i++) {
+      const d = (pts[i].x - pts[idxA].x) ** 2 + (pts[i].y - pts[idxA].y) ** 2;
+      if (d > maxD) { maxD = d; idxB = i; }
+    }
+    if (idxA === idxB) return pts;
+
+    const rdpOpen = (arr) => {
+      if (arr.length <= 2) return arr;
+      const a = arr[0], b = arr[arr.length - 1];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const lenSq = dx * dx + dy * dy;
+      let maxDistSq = -1, splitIdx = 0;
+      for (let i = 1; i < arr.length - 1; i++) {
+        const px = arr[i].x - a.x, py = arr[i].y - a.y;
+        let dSq;
+        if (lenSq < 1e-12) {
+          dSq = px * px + py * py;
+        } else {
+          const t = Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq));
+          const ex = px - t * dx, ey = py - t * dy;
+          dSq = ex * ex + ey * ey;
+        }
+        if (dSq > maxDistSq) { maxDistSq = dSq; splitIdx = i; }
+      }
+      if (maxDistSq > eps * eps) {
+        const left = rdpOpen(arr.slice(0, splitIdx + 1));
+        const right = rdpOpen(arr.slice(splitIdx));
+        return left.slice(0, -1).concat(right);
+      }
+      return [a, b];
+    };
+
+    const seg1 = [];
+    for (let i = idxA; ; i = (i + 1) % n) {
+      seg1.push(pts[i]);
+      if (i === idxB) break;
+    }
+    const seg2 = [];
+    for (let i = idxB; ; i = (i + 1) % n) {
+      seg2.push(pts[i]);
+      if (i === idxA) break;
+    }
+
+    const r1 = rdpOpen(seg1);
+    const r2 = rdpOpen(seg2);
+    const merged = r1.slice(0, -1).concat(r2.slice(0, -1));
+    return merged.length >= 3 ? merged : pts;
+  }
+
+  function taubinSmoothClosed(pts, iters, lambda, mu) {
+    let cur = pts.map(p => ({ x: p.x, y: p.y }));
+    const n = cur.length;
+    if (n < 4) return cur;
+    for (let it = 0; it < iters; it++) {
+      const next1 = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const p0 = cur[(i - 1 + n) % n], p = cur[i], p1 = cur[(i + 1) % n];
+        const avgX = 0.5 * (p0.x + p1.x), avgY = 0.5 * (p0.y + p1.y);
+        next1[i] = { x: p.x + lambda * (avgX - p.x), y: p.y + lambda * (avgY - p.y) };
+      }
+      const next2 = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const p0 = next1[(i - 1 + n) % n], p = next1[i], p1 = next1[(i + 1) % n];
+        const avgX = 0.5 * (p0.x + p1.x), avgY = 0.5 * (p0.y + p1.y);
+        next2[i] = { x: p.x + mu * (avgX - p.x), y: p.y + mu * (avgY - p.y) };
+      }
+      cur = next2;
+    }
+    return cur;
+  }
+
+  function chaikinClosed(pts, iters) {
+    let cur = pts;
+    for (let it = 0; it < iters; it++) {
+      const n = cur.length;
+      if (n < 3 || n > 1400) break;
+      const next = new Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        const p0 = cur[i], p1 = cur[(i + 1) % n];
+        next[i * 2] = { x: 0.75 * p0.x + 0.25 * p1.x, y: 0.75 * p0.y + 0.25 * p1.y };
+        next[i * 2 + 1] = { x: 0.25 * p0.x + 0.75 * p1.x, y: 0.25 * p0.y + 0.75 * p1.y };
+      }
+      cur = next;
+    }
+    return cur;
+  }
+
+  function smoothContourMm(loop, smooth01, isBase) {
+    if (loop.length < 3) return loop;
+    // Measure perimeter to protect small details (eyes, nostrils, mouth holes)
+    let perim = 0;
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[i], b = loop[(i + 1) % loop.length];
+      perim += Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    if (perim < 0.8) return [];
+
+    const protect = Math.min(1.0, perim / 16.0);
+    const eff = smooth01 * protect;
+
+    // 1. Pre-simplify stair-steps
+    const eps1 = isBase ? (0.08 + eff * 0.24) : (0.06 + eff * 0.16);
+    let pts = rdpSimplifyClosed(loop, eps1);
+
+    // 2. Volume-preserving Taubin smoothing
+    const taubinIters = Math.round(1 + eff * (isBase ? 5 : 4));
+    if (taubinIters > 0 && pts.length >= 5) {
+      pts = taubinSmoothClosed(pts, taubinIters, 0.45, -0.47);
+    }
+
+    // 3. Chaikin corner cutting for silky curves
+    if (eff > 0.18 && pts.length >= 4 && pts.length < 700) {
+      pts = chaikinClosed(pts, eff > 0.65 ? 2 : 1);
+    }
+
+    // 4. Final gentle simplification to keep STL compact and clean
+    const eps2 = isBase ? 0.06 : 0.05;
+    pts = rdpSimplifyClosed(pts, eps2);
+
+    // Remove consecutive near-duplicate vertices
+    const clean = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const prev = clean.length ? clean[clean.length - 1] : null;
+      if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 0.02) {
+        clean.push(p);
+      }
+    }
+    if (clean.length >= 2 && Math.hypot(clean[0].x - clean[clean.length - 1].x, clean[0].y - clean[clean.length - 1].y) <= 0.02) {
+      clean.pop();
+    }
+    return clean.length >= 3 ? clean : [];
+  }
+
+  // =========================================================================
+  // Watertight (0 Open Edges, 2-Manifold) 3D Mesh Generation
+  // =========================================================================
+  function pushTri(verts, norms, ax, ay, az, bx, by, bz, cx, cy, cz) {
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz);
+    if (len < 1e-10) return;
+    nx /= len; ny /= len; nz /= len;
+    verts.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    norms.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+  }
+
+  function lowerBound(arr, val) {
+    let lo = 0, hi = arr.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (arr[mid] < val) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  function nearestIndex(arr, val) {
+    const idx = lowerBound(arr, val);
+    if (idx === 0) return 0;
+    if (idx >= arr.length) return arr.length - 1;
+    return (val - arr[idx - 1] <= arr[idx] - val) ? (idx - 1) : idx;
+  }
+
+  /**
+   * Conforming Horizontal Slab Extrusion (Guaranteed 0 open edges / watertight 2-manifold)
+   * - Splits any rare self-intersections before sweeping
+   * - Unifies all X vertices along every horizontal slab boundary y_k (zero T-junctions)
+   * - Zippers top/bottom caps using exact shared Float32 vertices
+   * - Closes both slanted walls and horizontal boundary walls with exact edge pairing
+   */
+  function extrudeLoopsWatertight(loops, z0, z1, verts, norms) {
+    if (!loops || !loops.length) return 0;
+
+    const fz0 = Math.fround(z0);
+    const fz1 = Math.fround(z1);
+    const height = fz1 - fz0;
+    if (height <= 1e-5) return 0;
+
+    // 1. Collect raw segments
+    const rawSegs = [];
+    for (const loop of loops) {
+      const n = loop.length;
+      if (n < 3) continue;
+      for (let i = 0; i < n; i++) {
+        const p0 = loop[i];
+        const p1 = loop[(i + 1) % n];
+        if (Math.hypot(p1.x - p0.x, p1.y - p0.y) < 1e-4) continue;
+        rawSegs.push({
+          x0: p0.x, y0: p0.y,
+          x1: p1.x, y1: p1.y,
+          minY: Math.min(p0.y, p1.y),
+          maxY: Math.max(p0.y, p1.y),
+          minX: Math.min(p0.x, p1.x),
+          maxX: Math.max(p0.x, p1.x),
+          splits: [0, 1]
+        });
+      }
+    }
+    if (!rawSegs.length) return 0;
+
+    // 2. Resolve any interior segment-segment intersections (prevents slab bowties)
+    rawSegs.sort((a, b) => a.minY - b.minY);
+    const rawCount = rawSegs.length;
+    for (let i = 0; i < rawCount; i++) {
+      const a = rawSegs[i];
+      const dxA = a.x1 - a.x0, dyA = a.y1 - a.y0;
+      for (let j = i + 1; j < rawCount; j++) {
+        const b = rawSegs[j];
+        if (b.minY > a.maxY + 1e-5) break;
+        if (b.maxX < a.minX - 1e-5 || b.minX > a.maxX + 1e-5) continue;
+        const dxB = b.x1 - b.x0, dyB = b.y1 - b.y0;
+        const denom = dxA * dyB - dyA * dxB;
+        if (Math.abs(denom) < 1e-10) continue;
+        const rx = b.x0 - a.x0, ry = b.y0 - a.y0;
+        const tA = (rx * dyB - ry * dxB) / denom;
+        const tB = (rx * dyA - ry * dxA) / denom;
+        if (tA > 1e-5 && tA < 1 - 1e-5 && tB > 1e-5 && tB < 1 - 1e-5) {
+          a.splits.push(tA);
+          b.splits.push(tB);
+        }
+      }
+    }
+
+    const subSegs = [];
+    const allY = [];
+    for (const s of rawSegs) {
+      if (s.splits.length > 2) s.splits.sort((u, v) => u - v);
+      let prevT = 0;
+      let px = s.x0, py = s.y0;
+      for (let k = 1; k < s.splits.length; k++) {
+        const t = s.splits[k];
+        if (t - prevT < 1e-5 && k < s.splits.length - 1) continue;
+        const nx = k === s.splits.length - 1 ? s.x1 : (s.x0 + (s.x1 - s.x0) * t);
+        const ny = k === s.splits.length - 1 ? s.y1 : (s.y0 + (s.y1 - s.y0) * t);
+        subSegs.push({ x0: px, y0: py, x1: nx, y1: ny });
+        allY.push(py, ny);
+        px = nx; py = ny; prevT = t;
+      }
+    }
+    if (!allY.length) return 0;
+
+    // 3. Snap & deduplicate all Y levels (Float32 exact)
+    allY.sort((a, b) => a - b);
+    const ys = [];
+    const Y_EPS = 1e-4;
+    for (let i = 0; i < allY.length; i++) {
+      const y = Math.fround(allY[i]);
+      if (ys.length === 0 || y - ys[ys.length - 1] > Y_EPS) {
+        ys.push(y);
+      }
+    }
+    const numY = ys.length;
+    if (numY < 2) return 0;
+
+    // Map segments onto monotonic Y level indices (skip purely horizontal segments)
+    const segsByStart = Array.from({ length: numY }, () => []);
+    for (const s of subSegs) {
+      let k0 = nearestIndex(ys, s.y0);
+      let k1 = nearestIndex(ys, s.y1);
+      if (k0 === k1) continue;
+      if (k0 < k1) {
+        segsByStart[k0].push({ x0: s.x0, k0, x1: s.x1, k1 });
+      } else {
+        segsByStart[k1].push({ x0: s.x1, k0: k1, x1: s.x0, k1: k0 });
+      }
+    }
+
+    // 4. Sweep horizontal slabs [ys[k], ys[k+1]] and form Even-Odd trapezoids
+    const numSlabs = numY - 1;
+    const rawSlabs = Array.from({ length: numSlabs }, () => []);
+    let active = [];
+
+    for (let k = 0; k < numSlabs; k++) {
+      if (active.length) {
+        active = active.filter(s => s.k1 > k);
+      }
+      if (segsByStart[k].length) {
+        for (const s of segsByStart[k]) active.push(s);
+      }
+      if (active.length < 2) continue;
+
+      const yBot = ys[k];
+      const yTop = ys[k + 1];
+      const crossings = [];
+      for (let i = 0; i < active.length; i++) {
+        const s = active[i];
+        const yS0 = ys[s.k0], yS1 = ys[s.k1];
+        const invDy = 1.0 / (yS1 - yS0);
+        const xBot = (s.k0 === k) ? s.x0 : (s.x0 + (s.x1 - s.x0) * ((yBot - yS0) * invDy));
+        const xTop = (s.k1 === k + 1) ? s.x1 : (s.x0 + (s.x1 - s.x0) * ((yTop - yS0) * invDy));
+        crossings.push({ xBot, xTop, xMid: 0.5 * (xBot + xTop) });
+      }
+
+      crossings.sort((a, b) => (a.xMid - b.xMid) || ((a.xTop - a.xBot) - (b.xTop - b.xBot)));
+
+      const traps = rawSlabs[k];
+      for (let i = 0; i + 1 < crossings.length; i += 2) {
+        const L = crossings[i];
+        const R = crossings[i + 1];
+        let xLB = L.xBot, xRB = R.xBot;
+        let xLT = L.xTop, xRT = R.xTop;
+        if (xLB > xRB) { const m = 0.5 * (xLB + xRB); xLB = m; xRB = m; }
+        if (xLT > xRT) { const m = 0.5 * (xLT + xRT); xLT = m; xRT = m; }
+        if ((xRB - xLB) + (xRT - xLT) > 1e-4) {
+          traps.push({ xLB, xRB, xLT, xRT });
+        }
+      }
+    }
+
+    // 5. Unify all X vertices on every level k (completely eliminates T-junctions)
+    const levelXs = Array.from({ length: numY }, () => []);
+    const X_EPS = 1e-4;
+    for (let k = 0; k < numY; k++) {
+      const xsRaw = [];
+      if (k > 0) {
+        for (const t of rawSlabs[k - 1]) xsRaw.push(t.xLT, t.xRT);
+      }
+      if (k < numSlabs) {
+        for (const t of rawSlabs[k]) xsRaw.push(t.xLB, t.xRB);
+      }
+      if (!xsRaw.length) continue;
+      xsRaw.sort((a, b) => a - b);
+      const uniq = [];
+      for (let i = 0; i < xsRaw.length; i++) {
+        const fx = Math.fround(xsRaw[i]);
+        if (uniq.length === 0 || fx - uniq[uniq.length - 1] > X_EPS) {
+          uniq.push(fx);
+        }
+      }
+      levelXs[k] = uniq;
+    }
+
+    // Index-snap every trapezoid to exact levelXs indices & resolve any touching overlaps
+    const slabs = Array.from({ length: numSlabs }, () => []);
+    for (let k = 0; k < numSlabs; k++) {
+      const xsBot = levelXs[k];
+      const xsTop = levelXs[k + 1];
+      if (!xsBot.length || !xsTop.length) continue;
+
+      const snapped = [];
+      for (const t of rawSlabs[k]) {
+        let iLB = nearestIndex(xsBot, t.xLB);
+        let iRB = nearestIndex(xsBot, t.xRB);
+        let iLT = nearestIndex(xsTop, t.xLT);
+        let iRT = nearestIndex(xsTop, t.xRT);
+        if (iLB > iRB) iRB = iLB;
+        if (iLT > iRT) iRT = iLT;
+        if (iLB === iRB && iLT === iRT) continue;
+        snapped.push({ iLB, iRB, iLT, iRT });
+      }
+      snapped.sort((a, b) => (a.iLB - b.iLB) || (a.iLT - b.iLT));
+
+      const merged = [];
+      for (const cur of snapped) {
+        if (merged.length) {
+          const prev = merged[merged.length - 1];
+          // Fully adjacent or overlapping on both bottom & top -> merge into single trapezoid
+          if (prev.iRB >= cur.iLB && prev.iRT >= cur.iLT) {
+            if (cur.iRB > prev.iRB) prev.iRB = cur.iRB;
+            if (cur.iRT > prev.iRT) prev.iRT = cur.iRT;
+            continue;
+          }
+          // Partial numerical overlap -> clamp cleanly to touching vertex
+          if (prev.iRB > cur.iLB) cur.iLB = prev.iRB;
+          if (prev.iRT > cur.iLT) cur.iLT = prev.iRT;
+          if (cur.iLB > cur.iRB) cur.iRB = cur.iLB;
+          if (cur.iLT > cur.iRT) cur.iRT = cur.iLT;
+          if (cur.iLB === cur.iRB && cur.iLT === cur.iRT) continue;
+        }
+        merged.push(cur);
+      }
+      slabs[k] = merged;
+    }
+
+    // 6. Emit watertight Top Cap (+Z), Bottom Cap (-Z), Slanted Walls, and Horizontal Walls
+    let volMm3 = 0;
+
+    for (let k = 0; k < numSlabs; k++) {
+      const traps = slabs[k];
+      if (!traps.length) continue;
+      const yBot = ys[k];
+      const yTop = ys[k + 1];
+      const dy = yTop - yBot;
+      const xsBot = levelXs[k];
+      const xsTop = levelXs[k + 1];
+
+      for (let ti = 0; ti < traps.length; ti++) {
+        const { iLB, iRB, iLT, iRT } = traps[ti];
+        const xLB = xsBot[iLB], xRB = xsBot[iRB];
+        const xLT = xsTop[iLT], xRT = xsTop[iRT];
+        volMm3 += 0.5 * ((xRB - xLB) + (xRT - xLT)) * dy * height;
+
+        // Zipper triangulation between bottom chain [iLB..iRB] and top chain [iLT..iRT]
+        let bi = iLB;
+        let topI = iLT;
+        while (bi < iRB || topI < iRT) {
+          let advBot;
+          if (bi === iRB) advBot = false;
+          else if (topI === iRT) advBot = true;
+          else advBot = (xsBot[bi + 1] <= xsTop[topI + 1]);
+
+          if (advBot) {
+            const bx0 = xsBot[bi], bx1 = xsBot[bi + 1], tx0 = xsTop[topI];
+            // Top (+Z): (B0, B1, T0) -> CCW
+            pushTri(verts, norms, bx0, yBot, fz1, bx1, yBot, fz1, tx0, yTop, fz1);
+            // Bottom (-Z): (B0, T0, B1) -> CW from +Z (outward -Z)
+            pushTri(verts, norms, bx0, yBot, fz0, tx0, yTop, fz0, bx1, yBot, fz0);
+            bi++;
+          } else {
+            const bx0 = xsBot[bi], tx0 = xsTop[topI], tx1 = xsTop[topI + 1];
+            // Top (+Z): (B0, T1, T0) -> CCW
+            pushTri(verts, norms, bx0, yBot, fz1, tx1, yTop, fz1, tx0, yTop, fz1);
+            // Bottom (-Z): (B0, T0, T1) -> outward -Z
+            pushTri(verts, norms, bx0, yBot, fz0, tx0, yTop, fz0, tx1, yTop, fz0);
+            topI++;
+          }
+        }
+
+        // Left slanted wall (outward -X): T0_bot -> B0_bot -> B0_top -> T0_top
+        pushTri(verts, norms, xLT, yTop, fz0, xLB, yBot, fz0, xLB, yBot, fz1);
+        pushTri(verts, norms, xLT, yTop, fz0, xLB, yBot, fz1, xLT, yTop, fz1);
+
+        // Right slanted wall (outward +X): B1_bot -> T1_bot -> T1_top -> B1_top
+        pushTri(verts, norms, xRB, yBot, fz0, xRT, yTop, fz0, xRT, yTop, fz1);
+        pushTri(verts, norms, xRB, yBot, fz0, xRT, yTop, fz1, xRB, yBot, fz1);
+      }
+    }
+
+    // Horizontal boundary walls along each level y_k where inside/outside transitions
+    for (let k = 0; k < numY; k++) {
+      const xs = levelXs[k];
+      const mLen = xs.length - 1;
+      if (mLen <= 0) continue;
+      const yk = ys[k];
+
+      const below = new Uint8Array(mLen);
+      const above = new Uint8Array(mLen);
+
+      if (k > 0) {
+        for (const t of slabs[k - 1]) {
+          for (let m = t.iLT; m < t.iRT; m++) below[m] = 1;
+        }
+      }
+      if (k < numSlabs) {
+        for (const t of slabs[k]) {
+          for (let m = t.iLB; m < t.iRB; m++) above[m] = 1;
+        }
+      }
+
+      for (let m = 0; m < mLen; m++) {
+        const b = below[m], a = above[m];
+        if (b === a) continue;
+        const xa = xs[m], xb = xs[m + 1];
+        if (b && !a) {
+          // Outward +Y horizontal wall: (xb, yk, z0) -> (xa, yk, z0) -> (xa, yk, z1) -> (xb, yk, z1)
+          pushTri(verts, norms, xb, yk, fz0, xa, yk, fz0, xa, yk, fz1);
+          pushTri(verts, norms, xb, yk, fz0, xa, yk, fz1, xb, yk, fz1);
+        } else {
+          // Outward -Y horizontal wall: (xa, yk, z0) -> (xb, yk, z0) -> (xb, yk, z1) -> (xa, yk, z1)
+          pushTri(verts, norms, xa, yk, fz0, xb, yk, fz0, xb, yk, fz1);
+          pushTri(verts, norms, xa, yk, fz0, xb, yk, fz1, xa, yk, fz1);
+        }
+      }
+    }
+
+    return volMm3;
+  }
+
+  /**
+   * Closed Watertight Sharp ✨-Profile Rib on Top of Stick
+   * - Completely watertight 6-sided mesh (0 open edges)
+   * - Embedded 0.15mm into the stick top surface (never protrudes below Z=0)
+   * - Crisp concave ridge profile: (1 - |u|)^2.0
+   */
+  function buildStickRibMesh(ribInfo, baseH, verts, norms) {
+    if (!ribInfo) return 0;
+    const { xCenter, yTopEdge, yTip } = ribInfo;
+    const yStart = yTip + 4.0;
+    const yEnd = yTopEdge - RIB_TOP_GAP;
+    if (yEnd - yStart < 6.0) return 0;
+
+    const nx = 21; // Odd number so u=0 center ridge vertex is exact
+    const ny = 24;
+    const zBot = Math.fround(Math.max(0.2, baseH - 0.15));
+    const yBend = yTip + STICK_TIP_LENGTH;
+
+    const topGrid = [];
+    const botGrid = [];
+
+    for (let j = 0; j < ny; j++) {
+      const v = j / (ny - 1);
+      const y = Math.fround(yStart + (yEnd - yStart) * v);
+
+      // Taper rib width smoothly toward pointed stick tip
+      let stickHalfW = STICK_WIDTH * 0.5;
+      if (y < yBend) {
+        const t = Math.max(0, Math.min(1, (y - yTip) / STICK_TIP_LENGTH));
+        stickHalfW = STICK_TIP_HALF_W + (STICK_WIDTH * 0.5 - STICK_TIP_HALF_W) * t;
+      }
+      const ribHalfW = Math.max(0.9, Math.min(RIB_MAX_HALF_W, stickHalfW - 1.2));
+
+      // Smooth fade-in at tip (first 12mm) and fade-out near silhouette (last 5mm)
+      const fadeBot = Math.min(1.0, (y - yStart) / 12.0);
+      const fadeTop = Math.min(1.0, (yEnd - y) / 5.0);
+      const sBot = fadeBot * fadeBot * (3.0 - 2.0 * fadeBot);
+      const sTop = fadeTop * fadeTop * (3.0 - 2.0 * fadeTop);
+      const yFactor = sBot * sTop;
+
+      const topRow = [];
+      const botRow = [];
+      for (let i = 0; i < nx; i++) {
+        const u = -1.0 + (2.0 * i) / (nx - 1);
+        const x = Math.fround(xCenter + u * ribHalfW);
+        // Sharp concave ✨ ridge profile
+        const cross = Math.pow(Math.max(0.0, 1.0 - Math.abs(u)), 2.0);
+        const zTop = Math.fround(baseH + RIB_HEIGHT * cross * yFactor);
+        topRow.push([x, y, zTop]);
+        botRow.push([x, y, zBot]);
+      }
+      topGrid.push(topRow);
+      botGrid.push(botRow);
+    }
+
+    const pushFace = (a, b, c) => pushTri(verts, norms, a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+
+    // Top (+Z) and Bottom (-Z) grids
+    for (let j = 0; j < ny - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        pushFace(topGrid[j][i], topGrid[j][i + 1], topGrid[j + 1][i + 1]);
+        pushFace(topGrid[j][i], topGrid[j + 1][i + 1], topGrid[j + 1][i]);
+
+        pushFace(botGrid[j][i], botGrid[j + 1][i + 1], botGrid[j][i + 1]);
+        pushFace(botGrid[j][i], botGrid[j + 1][i], botGrid[j + 1][i + 1]);
+      }
+    }
+
+    // Left (i=0, -X) and Right (i=nx-1, +X) side skirts
+    const r = nx - 1;
+    for (let j = 0; j < ny - 1; j++) {
+      pushFace(botGrid[j][0], topGrid[j][0], topGrid[j + 1][0]);
+      pushFace(botGrid[j][0], topGrid[j + 1][0], botGrid[j + 1][0]);
+
+      pushFace(botGrid[j][r], botGrid[j + 1][r], topGrid[j + 1][r]);
+      pushFace(botGrid[j][r], topGrid[j + 1][r], topGrid[j][r]);
+    }
+
+    // Front (j=0, -Y) and Back (j=ny-1, +Y) end caps
+    const b = ny - 1;
+    for (let i = 0; i < nx - 1; i++) {
+      pushFace(botGrid[0][i], botGrid[0][i + 1], topGrid[0][i + 1]);
+      pushFace(botGrid[0][i], topGrid[0][i + 1], topGrid[0][i]);
+
+      pushFace(botGrid[b][i], topGrid[b][i], topGrid[b][i + 1]);
+      pushFace(botGrid[b][i], topGrid[b][i + 1], botGrid[b][i + 1]);
+    }
+
+    return (yEnd - yStart) * RIB_MAX_HALF_W * RIB_HEIGHT * 0.65;
+  }
+
+  // =========================================================================
+  // Core Pipeline (Protected by try/catch/finally so it never hangs)
+  // =========================================================================
+  let pipeTimer = null;
+  function scheduleFullPipeline(delay) {
+    clearTimeout(pipeTimer);
+    $('calcBadge').classList.add('show');
+    pipeTimer = setTimeout(() => runFullPipeline(), Math.max(16, delay || 0));
+  }
+
+  function scheduleGeomOnly(delay) {
+    if (!state.cachedBin) return;
+    clearTimeout(pipeTimer);
+    $('calcBadge').classList.add('show');
+    pipeTimer = setTimeout(() => runGeometryAndMeshStage(), Math.max(16, delay || 0));
+  }
+
+  function runFullPipeline() {
+    if (!state.sourceCanvas) {
+      $('calcBadge').classList.remove('show');
+      return;
+    }
+    try {
+      const N = state.res;
+      const off = document.createElement('canvas');
+      off.width = N;
+      off.height = N;
+      const octx = off.getContext('2d', { willReadFrequently: true });
+      octx.fillStyle = '#ffffff';
+      octx.fillRect(0, 0, N, N);
+      octx.drawImage(state.sourceCanvas, 0, 0, N, N);
+      const imgData = octx.getImageData(0, 0, N, N);
+
+      let bin = adaptiveBinarize(imgData, N, state.threshold, state.invert);
+      const nNorm = state.noise / 20.0;
+      const minArea = Math.round(nNorm * nNorm * (N / 384) * 14);
+      if (minArea > 0) bin = removeSmallComponents(bin, N, N, minArea, 0);
+
+      state.cachedBin = bin;
+      state.cachedN = N;
+      state.lineCacheKey = '';
+      runGeometryAndMeshStage();
+    } catch (err) {
+      console.error('Pipeline error:', err);
+      $('calcBadge').classList.remove('show');
+      showToast('画像の解析中にエラーが発生しました。もう一度お試しください');
+    }
+  }
+
+  function runGeometryAndMeshStage() {
+    const srcBin = state.cachedBin;
+    const N = state.cachedN;
+    if (!srcBin) {
+      $('calcBadge').classList.remove('show');
+      return;
+    }
+
+    try {
+      const scaleMm = BASE_FRAME_MM * (state.scalePct / 100.0);
+      const cellMm = scaleMm / N;
+      const smooth01 = state.smooth / 100.0;
+      const marginMm = state.margin;
+
+      let uMinX = N, uMaxX = -1, uMinY = N, uMaxY = -1;
+      for (let y = 0; y < N; y++) {
+        const r = y * N;
+        for (let x = 0; x < N; x++) {
+          if (srcBin[r + x]) {
+            if (x < uMinX) uMinX = x; if (x > uMaxX) uMaxX = x;
+            if (y < uMinY) uMinY = y; if (y > uMaxY) uMaxY = y;
+          }
+        }
+      }
+
+      if (uMaxX < 0) {
+        state.baseLoops = [];
+        state.baseLineLoops = [];
+        state.mesh = null;
+        state.partWarn = { type: 'warn', text: '線が検出されません。「線の読み込み具合」を下げてください' };
+        updateWarnPill();
+        draw2D();
+        updateStats();
+        updateExportButtons();
+        return;
+      }
+
+      const uMidX = 0.5 * (uMinX + uMaxX);
+      const uMidY = 0.5 * (uMinY + uMaxY);
+
+      // 1. INDEPENDENT BLACK LINE EXTRACTION (Completely decoupled from stick/ring)
+      const lineKey = `${N}|${state.smooth}|${state.thicken}|${state.scalePct}`;
+      if (state.lineCacheKey !== lineKey) {
+        const PAD = Math.max(10, Math.ceil(12.0 / cellMm));
+        const PW = N + PAD * 2, PH = N + PAD * 2;
+        const padBin = new Uint8Array(PW * PH);
+        for (let y = 0; y < N; y++) {
+          const sRow = y * N, dRow = (y + PAD) * PW + PAD;
+          for (let x = 0; x < N; x++) padBin[dRow + x] = srcBin[sRow + x];
+        }
+        const dOutInkPx = computeEDT(padBin, PW, PH, 1);
+        const dInInkPx = computeEDT(padBin, PW, PH, 0);
+        const lineSdfMm = new Float32Array(PW * PH);
+        for (let i = 0; i < PW * PH; i++) {
+          lineSdfMm[i] = (dInInkPx[i] - dOutInkPx[i]) * cellMm + state.thicken;
+        }
+        gaussianBlur(lineSdfMm, PW, PH, 0.45 + smooth01 * 1.0, lineSdfMm);
+        padOuterBorderOutside(lineSdfMm, PW, PH);
+
+        const rawLineLoops = marchingSquares(lineSdfMm, PW, PH, 0.0);
+        const mapLine = loop => loop.map(p => ({
+          x: (p.x - PAD - uMidX + 0.5) * cellMm,
+          y: (uMidY - (p.y - PAD) - 0.5) * cellMm
+        }));
+        state.baseLineLoops = rawLineLoops
+          .map(l => smoothContourMm(mapLine(l), smooth01, false))
+          .filter(l => l.length >= 3);
+        state.lineCacheKey = lineKey;
+      }
+
+      // 2. Solid Silhouette SDF (Gap-closing + 100% interior hole fill, zero cutouts)
+      const gapClosePx = (state.gapClose * 0.5) / cellMm;
+      let filledMask = buildSolidSilhouetteMask(srcBin, N, N, gapClosePx);
+      filledMask = removeSmallComponents(filledMask, N, N, 20, 0.03);
+
+      const dOutFilledPx = computeEDT(filledMask, N, N, 1);
+      const dInFilledPx = computeEDT(filledMask, N, N, 0);
+      const effMarginMm = marginMm + Math.max(0, state.thicken) + 0.15;
+      const silSdfMm = new Float32Array(N * N);
+      for (let i = 0; i < N * N; i++) {
+        silSdfMm[i] = (dInFilledPx[i] - dOutFilledPx[i]) * cellMm + effMarginMm;
+      }
+      gaussianBlur(silSdfMm, N, N, 0.65 + smooth01 * 1.8, silSdfMm);
+
+      let sMinX = 1e9, sMaxX = -1e9, sMinY = 1e9, sMaxY = -1e9;
+      const pxToMmX = x => (x - uMidX + 0.5) * cellMm;
+      const pxToMmY = y => (uMidY - y - 0.5) * cellMm;
+      for (let y = 0; y < N; y++) {
+        const r = y * N;
+        const ym = pxToMmY(y);
+        for (let x = 0; x < N; x++) {
+          if (silSdfMm[r + x] >= 0) {
+            const xm = pxToMmX(x);
+            if (xm < sMinX) sMinX = xm; if (xm > sMaxX) sMaxX = xm;
+            if (ym < sMinY) sMinY = ym; if (ym > sMaxY) sMaxY = ym;
+          }
+        }
+      }
+
+      if (sMaxX < sMinX) {
+        state.baseLoops = [];
+        state.mesh = null;
+        state.partWarn = { type: 'warn', text: 'シルエットを生成できませんでした。線の読み込み具合を調整してください' };
+        updateWarnPill();
+        draw2D();
+        updateStats();
+        updateExportButtons();
+        return;
+      }
+
+      // 3. Part placement & 2D Boolean Merge
+      state.ribInfo = null;
+      state.partWarn = null;
+
+      let padTopMm = 14, padBotMm = 14, padSideMm = 14;
+      let ringCx = 0, ringCy = 0;
+      let stickCx = 0, stickYTop = 0, stickYTip = 0;
+
+      if (state.part === 'ring') {
+        ringCx = state.ringX;
+        let localTopY = -1e9;
+        for (let y = 0; y < N; y++) {
+          const ym = pxToMmY(y);
+          const r = y * N;
+          for (let x = 0; x < N; x++) {
+            if (silSdfMm[r + x] >= 0) {
+              const xm = pxToMmX(x);
+              if (Math.abs(xm - ringCx) <= RING_OUTER_R * 0.75 && ym > localTopY) {
+                localTopY = ym;
+              }
+            }
+          }
+        }
+        if (localTopY < -1e8) {
+          localTopY = sMaxY;
+          state.partWarn = { type: 'warn', text: 'リングが絵から離れています。左右位置を調整してください' };
+        }
+        ringCy = localTopY + RING_OUTER_R - state.ringEmbed;
+        padTopMm = Math.max(16, (ringCy + RING_OUTER_R) - sMaxY + 14);
+        padSideMm = Math.max(16, Math.abs(ringCx) + RING_OUTER_R - Math.max(Math.abs(sMinX), Math.abs(sMaxX)) + 16);
+
+        let holeHitsInk = false;
+        for (const loop of state.baseLineLoops) {
+          for (const p of loop) {
+            if (Math.hypot(p.x - ringCx, p.y - ringCy) < RING_INNER_R + 0.3) {
+              holeHitsInk = true;
+              break;
+            }
+          }
+          if (holeHitsInk) break;
+        }
+        if (holeHitsInk) {
+          state.partWarn = { type: 'warn', text: 'リングの穴が黒い線に重なっています。位置か重ね量を調整してください' };
+        }
+      } else if (state.part === 'stick') {
+        stickCx = state.stickX;
+        let localBotY = 1e9;
+        let hitCols = 0;
+        const halfW = STICK_WIDTH * 0.5;
+        for (let x = 0; x < N; x++) {
+          const xm = pxToMmX(x);
+          if (Math.abs(xm - stickCx) > halfW) continue;
+          let colBot = 1e9;
+          for (let y = N - 1; y >= 0; y--) {
+            if (silSdfMm[y * N + x] >= 0) { colBot = pxToMmY(y); break; }
+          }
+          if (colBot < 1e8) {
+            hitCols++;
+            if (colBot < localBotY) localBotY = colBot;
+          }
+        }
+        const hitWidthMm = hitCols * cellMm;
+        if (hitCols === 0) {
+          localBotY = sMinY;
+          state.partWarn = { type: 'err', text: 'スティックが絵と接続していません！左右位置を動かしてください' };
+        } else if (hitWidthMm < 8.0) {
+          state.partWarn = { type: 'warn', text: `接続幅が狭いです（約${hitWidthMm.toFixed(1)}mm）。左右位置の調整を推奨` };
+        }
+        stickYTop = localBotY + state.stickEmbed;
+        stickYTip = localBotY - state.stickLen;
+        padBotMm = Math.max(16, sMinY - stickYTip + 14);
+        padSideMm = Math.max(16, Math.abs(stickCx) + halfW - Math.max(Math.abs(sMinX), Math.abs(sMaxX)) + 16);
+        state.ribInfo = { xCenter: stickCx, yTopEdge: localBotY, yTip: stickYTip };
+      }
+
+      const gMinX = Math.min(sMinX, -scaleMm * 0.5) - padSideMm;
+      const gMaxX = Math.max(sMaxX, scaleMm * 0.5) + padSideMm;
+      const gMinY = Math.min(sMinY, -scaleMm * 0.5) - padBotMm;
+      const gMaxY = Math.max(sMaxY, scaleMm * 0.5) + padTopMm;
+
+      const gw = Math.min(560, Math.max(160, Math.ceil((gMaxX - gMinX) / cellMm)));
+      const gh = Math.min(720, Math.max(160, Math.ceil((gMaxY - gMinY) / cellMm)));
+      const stepX = (gMaxX - gMinX) / (gw - 1);
+      const stepY = (gMaxY - gMinY) / (gh - 1);
+
+      const compSdf = new Float32Array(gw * gh);
+      const sampleSil = (xm, ym) => {
+        const fx = xm / cellMm + uMidX - 0.5;
+        const fy = uMidY - ym / cellMm - 0.5;
+        if (fx < 0 || fx >= N - 1 || fy < 0 || fy >= N - 1) return -50.0;
+        const ix = fx | 0, iy = fy | 0;
+        const tx = fx - ix, ty = fy - iy;
+        const r0 = iy * N + ix, r1 = r0 + N;
+        const v0 = silSdfMm[r0] * (1 - tx) + silSdfMm[r0 + 1] * tx;
+        const v1 = silSdfMm[r1] * (1 - tx) + silSdfMm[r1 + 1] * tx;
+        return v0 * (1 - ty) + v1 * ty;
+      };
+
+      const stickSdf = (xm, ym) => {
+        if (ym > stickYTop || ym < stickYTip) {
+          const dy = ym > stickYTop ? (ym - stickYTop) : (stickYTip - ym);
+          const dx = Math.max(0, Math.abs(xm - stickCx) - STICK_WIDTH * 0.5);
+          return -Math.hypot(dx, dy);
+        }
+        const yBend = stickYTip + STICK_TIP_LENGTH;
+        let halfW = STICK_WIDTH * 0.5;
+        if (ym < yBend) {
+          const t = (ym - stickYTip) / STICK_TIP_LENGTH;
+          halfW = STICK_TIP_HALF_W + (STICK_WIDTH * 0.5 - STICK_TIP_HALF_W) * t;
+        }
+        return Math.min(halfW - Math.abs(xm - stickCx), stickYTop - ym, ym - stickYTip);
+      };
+
+      for (let gy = 0; gy < gh; gy++) {
+        const ym = gMaxY - gy * stepY;
+        const row = gy * gw;
+        for (let gx = 0; gx < gw; gx++) {
+          const xm = gMinX + gx * stepX;
+          let v = sampleSil(xm, ym);
+          if (state.part === 'ring') {
+            const dist = Math.hypot(xm - ringCx, ym - ringCy);
+            v = Math.min(Math.max(v, RING_OUTER_R - dist), dist - RING_INNER_R);
+          } else if (state.part === 'stick') {
+            v = Math.max(v, stickSdf(xm, ym));
+          }
+          compSdf[row + gx] = v;
+        }
+      }
+
+      padOuterBorderOutside(compSdf, gw, gh);
+      const rawBaseLoops = marchingSquares(compSdf, gw, gh, 0.0);
+      const mapBase = loop => loop.map(p => ({
+        x: gMinX + p.x * stepX,
+        y: gMaxY - p.y * stepY
+      }));
+      state.baseLoops = rawBaseLoops
+        .map(l => smoothContourMm(mapBase(l), smooth01 * 0.75, true))
+        .filter(l => l.length >= 3);
+
+      // 4. Build Watertight 3D Mesh (0 open edges for base, rib, and raised lines)
+      const baseVerts = [], baseNorms = [];
+      const lineVerts = [], lineNorms = [];
+      const volBase = extrudeLoopsWatertight(state.baseLoops, 0.0, state.baseH, baseVerts, baseNorms);
+      const volRib = buildStickRibMesh(state.ribInfo, state.baseH, baseVerts, baseNorms);
+      const volLine = extrudeLoopsWatertight(state.baseLineLoops, Math.max(0.1, state.baseH - 0.05), state.baseH + state.lineH, lineVerts, lineNorms);
+
+      const totalVolMm3 = Math.max(0, volBase + volRib + volLine);
+      const grams = (totalVolMm3 / 1000.0) * 1.24 * 0.62;
+
+      state.mesh = {
+        basePos: new Float32Array(baseVerts),
+        baseNorm: new Float32Array(baseNorms),
+        linePos: new Float32Array(lineVerts),
+        lineNorm: new Float32Array(lineNorms),
+        triCount: (baseVerts.length + lineVerts.length) / 9,
+        grams
+      };
+
+      if (glReady) uploadWebGLMesh();
+      updateWarnPill();
+      updateStats();
+      updateExportButtons();
+      if (state.activeTab === '2d') draw2D();
+      else render3D();
+    } catch (err) {
+      console.error('Geometry stage error:', err);
+      showToast('3Dデータの生成中にエラーが発生しました。スライダーを少し変えてお試しください');
+    } finally {
+      $('calcBadge').classList.remove('show');
+    }
+  }
+
+  // =========================================================================
+  // 2D Preview Canvas (Always-on Alignment Guides)
+  // =========================================================================
+  const c2d = $('canvas2d');
+  const ctx2d = c2d.getContext('2d');
+
+  function resizeHiDPI(canvas) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    return { w, h, dpr };
+  }
+
+  function draw2D() {
+    if (state.activeTab !== '2d') return;
+    const { w, h, dpr } = resizeHiDPI(c2d);
+    ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+    ctx2d.clearRect(0, 0, w, h);
+
+    // Always draw light horizontal/vertical alignment guides
+    ctx2d.save();
+    ctx2d.strokeStyle = 'rgba(2, 132, 199, 0.12)';
+    ctx2d.lineWidth = 1 * dpr;
+    const step = 32 * dpr;
+    ctx2d.beginPath();
+    for (let x = (w * 0.5) % step; x < w; x += step) {
+      ctx2d.moveTo(x, 0); ctx2d.lineTo(x, h);
+    }
+    for (let y = (h * 0.5) % step; y < h; y += step) {
+      ctx2d.moveTo(0, y); ctx2d.lineTo(w, y);
+    }
+    ctx2d.stroke();
+
+    ctx2d.strokeStyle = 'rgba(2, 132, 199, 0.32)';
+    ctx2d.setLineDash([5 * dpr, 5 * dpr]);
+    ctx2d.beginPath();
+    ctx2d.moveTo(w * 0.5, 0); ctx2d.lineTo(w * 0.5, h);
+    ctx2d.moveTo(0, h * 0.5); ctx2d.lineTo(w, h * 0.5);
+    ctx2d.stroke();
+    ctx2d.restore();
+
+    if (!state.sourceCanvas) return;
+
+    if (!state.baseLoops.length) {
+      ctx2d.fillStyle = '#64748b';
+      ctx2d.font = `bold ${14 * dpr}px sans-serif`;
+      ctx2d.textAlign = 'center';
+      ctx2d.fillText('線が検出されませんでした', w / 2, h / 2 - 8 * dpr);
+      ctx2d.font = `${12 * dpr}px sans-serif`;
+      ctx2d.fillText('「線の読み込み具合」を下げてみてください', w / 2, h / 2 + 14 * dpr);
+      return;
+    }
+
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const l of state.baseLoops) {
+      for (const p of l) {
+        if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+      }
+    }
+    const bw = Math.max(10, maxX - minX);
+    const bh = Math.max(10, maxY - minY);
+    const cx = 0.5 * (minX + maxX);
+    const cy = 0.5 * (minY + maxY);
+    const pad = 28 * dpr;
+    const scale = Math.min((w - pad * 2) / bw, (h - pad * 2) / bh);
+
+    const toSx = x => w * 0.5 + (x - cx) * scale;
+    const toSy = y => h * 0.5 - (y - cy) * scale;
+
+    ctx2d.save();
+    ctx2d.beginPath();
+    for (const l of state.baseLoops) {
+      ctx2d.moveTo(toSx(l[0].x), toSy(l[0].y));
+      for (let i = 1; i < l.length; i++) ctx2d.lineTo(toSx(l[i].x), toSy(l[i].y));
+      ctx2d.closePath();
+    }
+    ctx2d.fillStyle = '#bae6fd';
+    ctx2d.fill('evenodd');
+    ctx2d.strokeStyle = '#0284c7';
+    ctx2d.lineWidth = 1.6 * dpr;
+    ctx2d.stroke();
+
+    if (state.ribInfo) {
+      const { xCenter, yTopEdge, yTip } = state.ribInfo;
+      const yEnd = yTopEdge - RIB_TOP_GAP;
+      if (yEnd > yTip + 6) {
+        ctx2d.strokeStyle = '#0369a1';
+        ctx2d.lineWidth = 2.2 * dpr;
+        ctx2d.lineCap = 'round';
+        ctx2d.beginPath();
+        ctx2d.moveTo(toSx(xCenter), toSy(yEnd));
+        ctx2d.lineTo(toSx(xCenter), toSy(yTip + 4));
+        ctx2d.stroke();
+      }
+    }
+
+    if (state.baseLineLoops.length) {
+      ctx2d.beginPath();
+      for (const l of state.baseLineLoops) {
+        ctx2d.moveTo(toSx(l[0].x), toSy(l[0].y));
+        for (let i = 1; i < l.length; i++) ctx2d.lineTo(toSx(l[i].x), toSy(l[i].y));
+        ctx2d.closePath();
+      }
+      ctx2d.fillStyle = '#0f172a';
+      ctx2d.fill('evenodd');
+    }
+    ctx2d.restore();
+  }
+
+  // =========================================================================
+  // Pure WebGL 1.0 3D Preview (Lazy Init + Canvas 2D Perspective Fallback)
+  // =========================================================================
+  const c3d = $('canvas3d');
+  const c3dFb = $('canvas3dFallback');
+  let gl = null, glReady = false, glFailed = false, prog = null, loc = {};
+  let bufBasePos = null, bufBaseNorm = null, bufLinePos = null, bufLineNorm = null, bufGrid = null;
+  let gridVertCount = 0;
+
+  function ensureWebGLInit() {
+    if (glReady || glFailed) return glReady;
+    try {
+      gl = c3d.getContext('webgl', { antialias: true, alpha: true }) ||
+           c3d.getContext('experimental-webgl', { antialias: true, alpha: true });
+      if (!gl) { glFailed = true; return false; }
+
+      const vsSrc = `
+        attribute vec3 aPos;
+        attribute vec3 aNorm;
+        uniform mat4 uMVP;
+        varying vec3 vNorm;
+        void main() {
+          gl_Position = uMVP * vec4(aPos, 1.0);
+          vNorm = aNorm;
+        }
+      `;
+      const fsSrc = `
+        precision mediump float;
+        varying vec3 vNorm;
+        uniform vec3 uColor;
+        uniform float uUnlit;
+        void main() {
+          if (uUnlit > 0.5) { gl_FragColor = vec4(uColor, 1.0); return; }
+          vec3 n = normalize(vNorm);
+          vec3 l1 = normalize(vec3(0.45, 0.55, 0.85));
+          vec3 l2 = normalize(vec3(-0.5, -0.3, 0.6));
+          float d = 0.42 + max(dot(n, l1), 0.0) * 0.45 + max(dot(n, l2), 0.0) * 0.18;
+          gl_FragColor = vec4(uColor * min(d, 1.1), 1.0);
+        }
+      `;
+
+      const compile = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Shader compile failed');
+        return s;
+      };
+      prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('Program link failed');
+
+      loc = {
+        aPos: gl.getAttribLocation(prog, 'aPos'),
+        aNorm: gl.getAttribLocation(prog, 'aNorm'),
+        uMVP: gl.getUniformLocation(prog, 'uMVP'),
+        uColor: gl.getUniformLocation(prog, 'uColor'),
+        uUnlit: gl.getUniformLocation(prog, 'uUnlit')
+      };
+
+      bufBasePos = gl.createBuffer();
+      bufBaseNorm = gl.createBuffer();
+      bufLinePos = gl.createBuffer();
+      bufLineNorm = gl.createBuffer();
+
+      const g = [];
+      for (let v = -90; v <= 90; v += 15) {
+        g.push(-90, v, -0.05, 90, v, -0.05);
+        g.push(v, -90, -0.05, v, 90, -0.05);
+      }
+      gridVertCount = g.length / 3;
+      bufGrid = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufGrid);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(g), gl.STATIC_DRAW);
+
+      glReady = true;
+      if (state.mesh) uploadWebGLMesh();
+      return true;
+    } catch (_) {
+      glFailed = true;
+      return false;
+    }
+  }
+
+  function uploadWebGLMesh() {
+    if (!glReady || !gl || !state.mesh) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufBasePos);
+    gl.bufferData(gl.ARRAY_BUFFER, state.mesh.basePos, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufBaseNorm);
+    gl.bufferData(gl.ARRAY_BUFFER, state.mesh.baseNorm, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufLinePos);
+    gl.bufferData(gl.ARRAY_BUFFER, state.mesh.linePos, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufLineNorm);
+    gl.bufferData(gl.ARRAY_BUFFER, state.mesh.lineNorm, gl.STATIC_DRAW);
+  }
+
+  function mat4Mul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function mat4Perspective(fovy, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovy / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0
+    ]);
+  }
+
+  function mat4LookAt(eye, center, up) {
+    let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+    let zl = Math.hypot(zx, zy, zz) || 1;
+    zx /= zl; zy /= zl; zz /= zl;
+    let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+    let xl = Math.hypot(xx, xy, xz) || 1;
+    xx /= xl; xy /= xl; xz /= xl;
+    let yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+      -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+      -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+      1
+    ]);
+  }
+
+  function render3DFallback(mvp) {
+    c3d.classList.add('hidden');
+    c3dFb.classList.remove('hidden');
+    const { w, h, dpr } = resizeHiDPI(c3dFb);
+    const ctx = c3dFb.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#eff6ff';
+    ctx.fillRect(0, 0, w, h);
+
+    const project = (x, y, z) => {
+      const cx = mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12];
+      const cy = mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13];
+      const cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
+      if (cw <= 0.1) return null;
+      return { x: (cx / cw * 0.5 + 0.5) * w, y: (0.5 - cy / cw * 0.5) * h };
+    };
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1 * dpr;
+    ctx.beginPath();
+    for (let v = -90; v <= 90; v += 15) {
+      const a = project(-90, v, 0), b = project(90, v, 0);
+      if (a && b) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
+      const c = project(v, -90, 0), d = project(v, 90, 0);
+      if (c && d) { ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); }
+    }
+    ctx.stroke();
+
+    if (!state.baseLoops.length) return;
+    const drawLayer = (loops, z, fill, stroke) => {
+      ctx.beginPath();
+      for (const l of loops) {
+        const p0 = project(l[0].x, l[0].y, z);
+        if (!p0) continue;
+        ctx.moveTo(p0.x, p0.y);
+        for (let i = 1; i < l.length; i++) {
+          const pi = project(l[i].x, l[i].y, z);
+          if (pi) ctx.lineTo(pi.x, pi.y);
+        }
+        ctx.closePath();
+      }
+      ctx.fillStyle = fill;
+      ctx.fill('evenodd');
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.2 * dpr;
+      ctx.stroke();
+    };
+    drawLayer(state.baseLoops, 0, '#e2e8f0', '#94a3b8');
+    drawLayer(state.baseLoops, state.baseH, '#f8f5ec', '#0284c7');
+    drawLayer(state.baseLineLoops, state.baseH + state.lineH, '#1e293b', '#0f172a');
+  }
+
+  function render3D() {
+    if (state.activeTab !== '3d') return;
+    const rect = $('canvasStage').getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+
+    const r = state.camDist;
+    const cp = Math.cos(state.camPitch), sp = Math.sin(state.camPitch);
+    const cy = Math.cos(state.camYaw), sy = Math.sin(state.camYaw);
+    const eye = [r * cp * sy, -r * cp * cy, r * sp];
+    const up = Math.abs(state.camPitch) > 1.5 ? [0, 1, 0] : [0, 0, 1];
+    const proj = mat4Perspective(Math.PI / 4, rect.width / rect.height, 1, 1200);
+    const view = mat4LookAt(eye, [0, 0, 0], up);
+    const mvp = mat4Mul(proj, view);
+
+    if (!ensureWebGLInit()) {
+      render3DFallback(mvp);
+      return;
+    }
+
+    c3dFb.classList.add('hidden');
+    c3d.classList.remove('hidden');
+    const { w, h } = resizeHiDPI(c3d);
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0.94, 0.97, 1.0, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(prog);
+    gl.uniformMatrix4fv(loc.uMVP, false, mvp);
+
+    // Draw A1 mini grid
+    gl.uniform1f(loc.uUnlit, 1.0);
+    gl.uniform3f(loc.uColor, 0.72, 0.84, 0.94);
+    gl.disableVertexAttribArray(loc.aNorm);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufGrid);
+    gl.enableVertexAttribArray(loc.aPos);
+    gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.LINES, 0, gridVertCount);
+
+    if (!state.mesh || !state.mesh.triCount) return;
+
+    const drawPart = (posBuf, normBuf, count, col) => {
+      if (!count) return;
+      gl.uniform1f(loc.uUnlit, 0.0);
+      gl.uniform3f(loc.uColor, col[0], col[1], col[2]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+      gl.enableVertexAttribArray(loc.aPos);
+      gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+      gl.enableVertexAttribArray(loc.aNorm);
+      gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, count);
+    };
+
+    drawPart(bufBasePos, bufBaseNorm, state.mesh.basePos.length / 3, [0.97, 0.95, 0.90]);
+    drawPart(bufLinePos, bufLineNorm, state.mesh.linePos.length / 3, [0.12, 0.16, 0.24]);
+  }
+
+  // =========================================================================
+  // Binary STL Export (File System Access API + Blob Fallback)
+  // =========================================================================
+  function buildBinarySTL() {
+    if (!state.mesh || !state.mesh.triCount) return null;
+    const totalTris = state.mesh.triCount;
+    const buf = new ArrayBuffer(84 + totalTris * 50);
+    const view = new DataView(buf);
+    const header = 'SoraRoom 3D Coloring Maker Watertight STL';
+    for (let i = 0; i < header.length; i++) view.setUint8(i, header.charCodeAt(i));
+    view.setUint32(80, totalTris, true);
+
+    let off = 84;
+    const writeArrays = (pos, norm) => {
+      for (let i = 0; i < pos.length; i += 9) {
+        view.setFloat32(off, norm[i], true);
+        view.setFloat32(off + 4, norm[i + 1], true);
+        view.setFloat32(off + 8, norm[i + 2], true);
+        view.setFloat32(off + 12, pos[i], true);
+        view.setFloat32(off + 16, pos[i + 1], true);
+        view.setFloat32(off + 20, pos[i + 2], true);
+        view.setFloat32(off + 24, pos[i + 3], true);
+        view.setFloat32(off + 28, pos[i + 4], true);
+        view.setFloat32(off + 32, pos[i + 5], true);
+        view.setFloat32(off + 36, pos[i + 6], true);
+        view.setFloat32(off + 40, pos[i + 7], true);
+        view.setFloat32(off + 44, pos[i + 8], true);
+        view.setUint16(off + 48, 0, true);
+        off += 50;
+      }
+    };
+    writeArrays(state.mesh.basePos, state.mesh.baseNorm);
+    writeArrays(state.mesh.linePos, state.mesh.lineNorm);
+    return new Blob([buf], { type: 'application/octet-stream' });
+  }
+
+  async function saveSTLWithPickerOrDownload() {
+    const blob = buildBinarySTL();
+    if (!blob) return;
+    const filename = buildFilename();
+
+    // PC Chrome/Edge: Folder selection Save As dialog
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: filename,
+          types: [{ description: 'STL 3Dモデル', accept: { 'application/octet-stream': ['.stl'] } }]
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        pushHistory(handle.name || filename);
+        showToast(`保存しました：${handle.name || filename}`);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    // Fallback: Standard browser download
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    pushHistory(filename);
+    showToast(`ダウンロードしました：${filename}`);
+  }
+
+  // =========================================================================
+  // Image Loading & In-App Live Camera (with Confirm Step)
+  // =========================================================================
+  function loadSourceCanvas(canvas, label) {
+    state.sourceCanvas = canvas;
+    state.ringX = 0;
+    state.stickX = 0;
+    $('rngRingX').value = 0; $('valRingX').textContent = '0 mm';
+    $('rngStickX').value = 0; $('valStickX').textContent = '0 mm';
+    $('sourceTag').textContent = label;
+    $('emptyIntake').classList.add('hidden');
+    $('btnRetake').classList.remove('hidden');
+    scheduleFullPipeline(20);
+  }
+
+  function handleFile(file) {
+    if (!file) return;
+    autoFillStudentFromFilename(file.name);
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        URL.revokeObjectURL(url);
+        const size = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+        const sx = ((img.naturalWidth || img.width) - size) * 0.5;
+        const sy = ((img.naturalHeight || img.height) - size) * 0.5;
+        const c = document.createElement('canvas');
+        c.width = 768;
+        c.height = 768;
+        c.getContext('2d').drawImage(img, sx, sy, size, size, 0, 0, 768, 768);
+        loadSourceCanvas(c, file.name);
+        showToast('写真を読み込みました');
+      } catch (err) {
+        console.error('Image draw error:', err);
+        $('calcBadge').classList.remove('show');
+        showToast('画像の処理に失敗しました。別の写真をお試しください');
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      $('calcBadge').classList.remove('show');
+      showToast('画像を読み込めませんでした');
+    };
+    img.src = url;
+  }
+
+  let camStream = null;
+  let facingMode = 'environment';
+  let pendingCapturedCanvas = null;
+
+  function setCameraMode(mode) {
+    const isConfirm = mode === 'confirm';
+    $('camTopTitle').textContent = isConfirm
+      ? 'この写真でOKですか？'
+      : '📷 10×10cm自由枠を合わせて撮影';
+    $('camVideo').classList.toggle('hidden', isConfirm);
+    $('camGuide').classList.toggle('hidden', isConfirm);
+    $('camLiveControls').classList.toggle('hidden', isConfirm);
+    $('camPreviewWrap').classList.toggle('hidden', !isConfirm);
+    $('camConfirmControls').classList.toggle('hidden', !isConfirm);
+  }
+
+  async function openCamera() {
+    closeRetakeSheet();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('アプリ内カメラ非対応です。『写真を選ぶ』をお試しください');
+      return;
+    }
+    try {
+      stopCamera();
+      pendingCapturedCanvas = null;
+      setCameraMode('live');
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode, width: { ideal: 1280 }, height: { ideal: 1280 } },
+        audio: false
+      });
+      const v = $('camVideo');
+      v.srcObject = camStream;
+      await v.play().catch(() => {});
+      $('camModal').classList.add('open');
+      $('camModal').setAttribute('aria-hidden', 'false');
+    } catch (_) {
+      showToast('カメラを起動できませんでした（HTTPSとカメラ許可が必要です）');
+    }
+  }
+
+  function stopCamera() {
+    if (camStream) {
+      camStream.getTracks().forEach(t => t.stop());
+      camStream = null;
+    }
+    $('camVideo').srcObject = null;
+    pendingCapturedCanvas = null;
+    setCameraMode('live');
+    $('camModal').classList.remove('open');
+    $('camModal').setAttribute('aria-hidden', 'true');
+  }
+
+  function captureFromCamera() {
+    const v = $('camVideo');
+    if (!v.videoWidth || !v.videoHeight) {
+      showToast('カメラの準備中です。1秒ほど待ってからもう一度押してください');
+      return;
+    }
+    const vw = v.videoWidth, vh = v.videoHeight;
+    const crop = Math.min(vw, vh) * 0.78;
+    const sx = (vw - crop) * 0.5;
+    const sy = (vh - crop) * 0.5;
+    const c = document.createElement('canvas');
+    c.width = 768;
+    c.height = 768;
+    c.getContext('2d').drawImage(v, sx, sy, crop, crop, 0, 0, 768, 768);
+
+    pendingCapturedCanvas = c;
+    const pCanvas = $('camPreviewCanvas');
+    const pCtx = pCanvas.getContext('2d');
+    pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+    pCtx.drawImage(c, 0, 0, pCanvas.width, pCanvas.height);
+    setCameraMode('confirm');
+  }
+
+  function retakeInCamera() {
+    pendingCapturedCanvas = null;
+    if (camStream) {
+      setCameraMode('live');
+      $('camVideo').play().catch(() => {});
+    } else {
+      openCamera();
+    }
+  }
+
+  function confirmCapturedPhoto() {
+    if (!pendingCapturedCanvas) return;
+    const captured = pendingCapturedCanvas;
+    stopCamera();
+    loadSourceCanvas(captured, 'カメラ撮影');
+    showToast('写真を画面に反映しました！');
+  }
+
+  function openRetakeSheet() {
+    $('retakeSheet').classList.add('open');
+    $('retakeSheet').setAttribute('aria-hidden', 'false');
+  }
+
+  function closeRetakeSheet() {
+    $('retakeSheet').classList.remove('open');
+    $('retakeSheet').setAttribute('aria-hidden', 'true');
+  }
+
+  // =========================================================================
+  // Tab Switching (2D <-> 3D, Guaranteed Responsive)
+  // =========================================================================
+  function switchTab(mode) {
+    if (mode === '3d' && !state.sourceCanvas) {
+      showToast('先に写真を取り込むと3Dで確認できます');
+      return;
+    }
+    state.activeTab = mode;
+    const is3d = mode === '3d';
+    $('tab2d').classList.toggle('active', !is3d);
+    $('tab2d').setAttribute('aria-selected', String(!is3d));
+    $('tab3d').classList.toggle('active', is3d);
+    $('tab3d').setAttribute('aria-selected', String(is3d));
+
+    c2d.classList.toggle('hidden', is3d);
+    $('view3dBar').classList.toggle('hidden', !is3d);
+
+    if (is3d) {
+      c3d.classList.remove('hidden');
+      if (!state.mesh && state.cachedBin) {
+        runGeometryAndMeshStage();
+      }
+      requestAnimationFrame(() => {
+        if (glReady && state.mesh) uploadWebGLMesh();
+        render3D();
+      });
+    } else {
+      c3d.classList.add('hidden');
+      c3dFb.classList.add('hidden');
+      requestAnimationFrame(() => draw2D());
+    }
+  }
+
+  // =========================================================================
+  // Event Listeners
+  // =========================================================================
+  $('tab2d').addEventListener('click', () => switchTab('2d'));
+  $('tab3d').addEventListener('click', () => switchTab('3d'));
+
+  $('btnExpandPreview').addEventListener('click', () => {
+    const exp = $('previewPane').classList.toggle('expanded');
+    $('btnExpandPreview').textContent = exp ? '↕ 戻す' : '↕ 広げる';
+    setTimeout(() => { draw2D(); render3D(); }, 240);
+  });
+
+  // Intake & Retake triggers
+  $('btnIntakeCam').addEventListener('click', openCamera);
+  $('btnIntakeFile').addEventListener('click', () => $('fileInput').click());
+
+  $('btnRetake').addEventListener('click', openRetakeSheet);
+  $('btnSheetCam').addEventListener('click', openCamera);
+  $('btnSheetFile').addEventListener('click', () => { closeRetakeSheet(); $('fileInput').click(); });
+  $('btnSheetClose').addEventListener('click', closeRetakeSheet);
+  $('retakeSheet').addEventListener('click', e => { if (e.target === $('retakeSheet')) closeRetakeSheet(); });
+
+  $('btnCloseCam').addEventListener('click', stopCamera);
+  $('btnFlipCam').addEventListener('click', () => {
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    openCamera();
+  });
+  $('btnShutter').addEventListener('click', captureFromCamera);
+  $('btnCamRetake').addEventListener('click', retakeInCamera);
+  $('btnCamUse').addEventListener('click', confirmCapturedPhoto);
+
+  $('fileInput').addEventListener('change', e => { handleFile(e.target.files[0]); e.target.value = ''; });
+
+  // Drag & Drop directly on Preview Stage
+  const stage = $('canvasStage');
+  stage.addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('dragover'); });
+  stage.addEventListener('dragleave', () => stage.classList.remove('dragover'));
+  stage.addEventListener('drop', e => {
+    e.preventDefault();
+    stage.classList.remove('dragover');
+    handleFile(e.dataTransfer.files[0]);
+  });
+
+  // 3D View Presets
+  document.querySelectorAll('.v3-btn[data-view]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.v3-btn[data-view]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const v = btn.dataset.view;
+      if (v === 'iso') { state.camYaw = 0.55; state.camPitch = 0.72; state.camDist = 175; }
+      else if (v === 'top') { state.camYaw = 0; state.camPitch = 1.54; state.camDist = 175; }
+      else if (v === 'bottom') { state.camYaw = 0; state.camPitch = -1.54; state.camDist = 175; }
+      render3D();
+    });
+  });
+
+  // 3D Orbit (1-finger / mouse drag) & Pinch Zoom (2-finger) + Mouse Wheel
+  const activePtrs = new Map();
+  let prevPinchDist = 0;
+  stage.addEventListener('pointerdown', e => {
+    if (state.activeTab !== '3d') return;
+    if (e.target.closest('button')) return;
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.setPointerCapture(e.pointerId);
+    if (activePtrs.size === 2) {
+      const pts = Array.from(activePtrs.values());
+      prevPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
+  });
+  stage.addEventListener('pointermove', e => {
+    if (state.activeTab !== '3d' || !activePtrs.has(e.pointerId)) return;
+    const prev = activePtrs.get(e.pointerId);
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePtrs.size === 1) {
+      state.camYaw -= dx * 0.01;
+      state.camPitch = Math.max(-1.55, Math.min(1.55, state.camPitch + dy * 0.01));
+      render3D();
+    } else if (activePtrs.size === 2) {
+      const pts = Array.from(activePtrs.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (prevPinchDist > 0) {
+        state.camDist = Math.max(70, Math.min(360, state.camDist - (dist - prevPinchDist) * 0.45));
+        render3D();
+      }
+      prevPinchDist = dist;
+    }
+  });
+  const endPtr = e => {
+    activePtrs.delete(e.pointerId);
+    if (activePtrs.size < 2) prevPinchDist = 0;
+  };
+  stage.addEventListener('pointerup', endPtr);
+  stage.addEventListener('pointercancel', endPtr);
+
+  stage.addEventListener('wheel', e => {
+    if (state.activeTab !== '3d') return;
+    e.preventDefault();
+    state.camDist = Math.max(70, Math.min(360, state.camDist + e.deltaY * 0.2));
+    render3D();
+  }, { passive: false });
+
+  // Basic Sliders
+  $('rngThreshold').addEventListener('input', e => {
+    state.threshold = parseInt(e.target.value, 10);
+    $('valThreshold').textContent = String(state.threshold);
+    scheduleFullPipeline(80);
+  });
+  $('rngThicken').addEventListener('input', e => {
+    state.thicken = parseFloat(e.target.value);
+    $('valThicken').textContent = `${state.thicken > 0 ? '+' : ''}${state.thicken.toFixed(1)} mm`;
+    scheduleGeomOnly(55);
+  });
+  $('rngNoise').addEventListener('input', e => {
+    state.noise = parseInt(e.target.value, 10);
+    $('valNoise').textContent = String(state.noise);
+    scheduleFullPipeline(80);
+  });
+
+  // Advanced Sliders
+  $('rngSmooth').addEventListener('input', e => {
+    state.smooth = parseInt(e.target.value, 10);
+    $('valSmooth').textContent = String(state.smooth);
+    scheduleGeomOnly(55);
+  });
+  $('rngMargin').addEventListener('input', e => {
+    state.margin = parseFloat(e.target.value);
+    $('valMargin').textContent = `${state.margin.toFixed(1)} mm`;
+    updateSpecBar();
+    scheduleGeomOnly(55);
+  });
+  $('rngGapClose').addEventListener('input', e => {
+    state.gapClose = parseFloat(e.target.value);
+    $('valGapClose').textContent = `${state.gapClose.toFixed(1)} mm`;
+    scheduleGeomOnly(55);
+  });
+  $('rngScale').addEventListener('input', e => {
+    state.scalePct = parseInt(e.target.value, 10);
+    $('valScale').textContent = `${state.scalePct}%`;
+    scheduleGeomOnly(55);
+  });
+  document.querySelectorAll('[data-res]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.res = parseInt(btn.dataset.res, 10);
+      document.querySelectorAll('[data-res]').forEach(b => b.classList.toggle('active', b === btn));
+      if (state.sourceCanvas) scheduleFullPipeline(20);
+    });
+  });
+  $('rngBaseH').addEventListener('input', e => {
+    state.baseH = parseFloat(e.target.value);
+    $('valBaseH').textContent = `${state.baseH.toFixed(1)} mm`;
+    updateSpecBar();
+    scheduleGeomOnly(55);
+  });
+  $('rngLineH').addEventListener('input', e => {
+    state.lineH = parseFloat(e.target.value);
+    $('valLineH').textContent = `${state.lineH.toFixed(1)} mm`;
+    updateSpecBar();
+    scheduleGeomOnly(55);
+  });
+  $('rngStickLen').addEventListener('input', e => {
+    state.stickLen = parseInt(e.target.value, 10);
+    $('valStickLen').textContent = `${state.stickLen} mm`;
+    scheduleGeomOnly(55);
+  });
+  $('chkInvert').addEventListener('change', e => {
+    state.invert = e.target.checked;
+    if (state.sourceCanvas) scheduleFullPipeline(20);
+  });
+  $('btnReset').addEventListener('click', () => {
+    state.smooth = DEFAULTS.smooth;
+    state.margin = DEFAULTS.margin;
+    state.gapClose = DEFAULTS.gapClose;
+    state.scalePct = DEFAULTS.scalePct;
+    state.res = DEFAULTS.res;
+    state.baseH = DEFAULTS.baseH;
+    state.lineH = DEFAULTS.lineH;
+    state.stickLen = DEFAULTS.stickLen;
+    state.invert = DEFAULTS.invert;
+    $('rngSmooth').value = DEFAULTS.smooth; $('valSmooth').textContent = String(DEFAULTS.smooth);
+    $('rngMargin').value = DEFAULTS.margin; $('valMargin').textContent = `${DEFAULTS.margin.toFixed(1)} mm`;
+    $('rngGapClose').value = DEFAULTS.gapClose; $('valGapClose').textContent = `${DEFAULTS.gapClose.toFixed(1)} mm`;
+    $('rngScale').value = DEFAULTS.scalePct; $('valScale').textContent = `${DEFAULTS.scalePct}%`;
+    $('rngBaseH').value = DEFAULTS.baseH; $('valBaseH').textContent = `${DEFAULTS.baseH.toFixed(1)} mm`;
+    $('rngLineH').value = DEFAULTS.lineH; $('valLineH').textContent = `${DEFAULTS.lineH.toFixed(1)} mm`;
+    $('rngStickLen').value = DEFAULTS.stickLen; $('valStickLen').textContent = `${DEFAULTS.stickLen} mm`;
+    $('chkInvert').checked = false;
+    document.querySelectorAll('[data-res]').forEach(b => b.classList.toggle('active', parseInt(b.dataset.res, 10) === 384));
+    updateSpecBar();
+    if (state.sourceCanvas) scheduleFullPipeline(20);
+  });
+
+  // Part Selection
+  document.querySelectorAll('.part-card').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.part = btn.dataset.part;
+      syncPartPanels();
+      updateFilenamePreview();
+      if (state.sourceCanvas) scheduleGeomOnly(20);
+    });
+  });
+
+  $('rngRingX').addEventListener('input', e => {
+    state.ringX = parseInt(e.target.value, 10);
+    $('valRingX').textContent = `${state.ringX > 0 ? '+' : ''}${state.ringX} mm`;
+    scheduleGeomOnly(45);
+  });
+  $('btnRingXReset').addEventListener('click', () => {
+    state.ringX = 0; $('rngRingX').value = 0; $('valRingX').textContent = '0 mm';
+    scheduleGeomOnly(20);
+  });
+  $('rngRingEmbed').addEventListener('input', e => {
+    state.ringEmbed = parseFloat(e.target.value);
+    $('valRingEmbed').textContent = `${state.ringEmbed.toFixed(1)} mm`;
+    scheduleGeomOnly(45);
+  });
+
+  $('rngStickX').addEventListener('input', e => {
+    state.stickX = parseInt(e.target.value, 10);
+    $('valStickX').textContent = `${state.stickX > 0 ? '+' : ''}${state.stickX} mm`;
+    scheduleGeomOnly(45);
+  });
+  $('btnStickXReset').addEventListener('click', () => {
+    state.stickX = 0; $('rngStickX').value = 0; $('valStickX').textContent = '0 mm';
+    scheduleGeomOnly(20);
+  });
+  $('rngStickEmbed').addEventListener('input', e => {
+    state.stickEmbed = parseFloat(e.target.value);
+    $('valStickEmbed').textContent = `${state.stickEmbed.toFixed(1)} mm`;
+    scheduleGeomOnly(45);
+  });
+
+  // Student Info
+  document.querySelectorAll('.grade-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const g = btn.dataset.grade;
+      state.grade = state.grade === g ? '' : g;
+      document.querySelectorAll('.grade-btn').forEach(b => b.classList.toggle('active', b.dataset.grade === state.grade));
+      updateFilenamePreview();
+    });
+  });
+  $('inpName').addEventListener('input', updateFilenamePreview);
+
+  // STL Export
+  $('btnDownload').addEventListener('click', saveSTLWithPickerOrDownload);
+
+  window.addEventListener('resize', () => {
+    draw2D();
+    render3D();
+  });
+
+  // Boot
+  loadHistory();
+  syncPartPanels();
+  updateSpecBar();
+  updateFilenamePreview();
+  updateExportButtons();
+  draw2D();
+})();
+</script>
+</body>
+</html>
